@@ -1,0 +1,51 @@
+# forever-addons
+
+Shaman addons for WoW Forever (interface 16001). Built for a Skyborne Shaman,
+on the English client.
+
+| Addon | What it does | Commands |
+|---|---|---|
+| **SpiritSight** | Mutes the screen while you are in Ghost Wolf | `/sight` |
+| **TotemCross** | Totems and whether they reach you, weapon imbue, Lightning Shield charges, Ghost Wolf | `/tc` |
+| **CastRing** | A radial cast bar with an elemental symbol and cast effects | `/cr` |
+
+## Install
+
+Copy the addon folders you want (`SpiritSight`, `TotemCross`, `CastRing`) into
+`World of Warcraft\_forever_\Interface\AddOns`, then restart the game.
+
+To work on them, link each folder there instead (PowerShell):
+
+```powershell
+New-Item -ItemType Junction -Path "<AddOns>\CastRing" -Target "<repo>\CastRing"
+```
+
+`/reload` picks up edits. New files need a full restart.
+
+## Limits
+
+The game hides some combat information from addons, such as buffs and totem
+details. Where that happens, the addons estimate or show less.
+
+## Development
+
+The textures are generated with Node, from the repo root:
+
+```sh
+node tools/make_textures.js         # SpiritSight
+node tools/make_totem_textures.js   # TotemCross
+node tools/make_cast_textures.js    # CastRing
+```
+
+The tests run each addon against a stand-in for the game's API. They do not
+replace trying it in game.
+
+```sh
+cd tests
+npm install
+npm test
+```
+
+## License
+
+MIT, see [LICENSE](LICENSE).

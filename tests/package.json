@@ -1,0 +1,10 @@
+{
+  "dependencies": {
+    "fengari": "^0.1.5",
+    "jpeg-js": "^0.4.4"
+  },
+  "private": true,
+  "scripts": {
+    "test": "node run.js && node tc_test.js && node cr_test.js"
+  }
+}

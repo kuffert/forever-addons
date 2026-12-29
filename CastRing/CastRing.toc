@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: CastRing
+## Notes: A radial cast bar with an elemental symbol in the middle.
+## Version: 0.3.0
+## SavedVariables: CastRingDB
+
+Themes.lua
+CastRing.lua
+Effects.lua
+Options.lua
