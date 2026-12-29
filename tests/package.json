@@ -5,6 +5,6 @@
   },
   "private": true,
   "scripts": {
-    "test": "node run.js && node tc_test.js && node cr_test.js"
+    "test": "node run.js && node tc_test.js && node tc_same.js && node cr_test.js"
   }
 }

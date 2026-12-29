@@ -1,10 +1,27 @@
 ## Interface: 16001
 ## Title: CastRing
 ## Notes: A radial cast bar with an elemental symbol in the middle.
-## Version: 0.3.0
+## Version: 0.16.0
 ## SavedVariables: CastRingDB
 
 Themes.lua
 CastRing.lua
 Effects.lua
+Swing.lua
+Specials.lua
+Specials\ShamanCall.lua
+Specials\LightningBolt.lua
+Specials\ChainLightning.lua
+Specials\Stormstrike.lua
+Specials\ForkedStorm.lua
+Specials\ElementalGods.lua
+Specials\StormBrand.lua
+Specials\ReelIn.lua
+Specials\SpiritStep.lua
+Specials\GreatSwell.lua
+Specials\Surge.lua
+Specials\FaultLine.lua
+Specials\FlashFreeze.lua
+Specials\FlashBurn.lua
+Specials\FaradayCage.lua
 Options.lua

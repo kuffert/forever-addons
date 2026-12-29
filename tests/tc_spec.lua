@@ -37,6 +37,7 @@ W.combat=false; W.hidden=false
 local c=SlashCmdList.TOTEMCROSS
 c("test"); tick(.3); check(true,"test mode runs"); c("test")
 for _,a in ipairs{"unlock","lock","scale 150","scale 9","reset","debug",""} do c(a) end
+check(NS.preview, "bare /tc opens the settings, which shows the display"); c("")
 -- Flametongue and Windfury: only one buff at a time
 cast(36936); W.auras={}; W.pos={0,0}; cast(8227); cast(8512); W.slots={[1]={8227,T,300},[4]={8512,T,300}}
 W.auras[8515]={}; tick(3); check(state(1)=="full" and state(4)=="full","both filled with only windfury buff")
@@ -64,7 +65,7 @@ W.auras[324]={applications=1}; tick(.5); check(shield()==1,"one charge")
 W.combat=true; tick(.5); check(shield()=="hidden","combat: handed to the game display")
 W.combat=false; W.auras[324]={applications=SEC}; tick(.5); check(shield()=="hidden","secret count never compared")
 W.auras={[10432]={applications=5}}; tick(.5); check(shield()==5 and TotemCrossDB.shieldMax==5 and #W.bars==8,"more charges learned, display rebuilt")
-NAMES[99999]="Lightning Shield"; cast(99999); W.auras={[99999]={applications=2}}; tick(.5); check(shield()==2,"unfamiliar rank learned from cast")
+NAMES[99999]="Lightning Shield"; fire("UNIT_SPELLCAST_SENT","player","x","g",99999); cast(99999); W.auras={[99999]={applications=2}}; tick(.5); check(shield()==2,"unfamiliar rank learned from cast")
 c("test"); tick(8); check(true,"test mode with shield"); c("test"); c("debug")
 assert(not NS.containerError, NS.containerError)
 -- idle opacity
@@ -79,3 +80,239 @@ W.combat=true; tick(1); check(math.abs(root.alpha-0.2)<0.001,"20% in wolf during
 W.form=SEC; tick(1); check(math.abs(root.alpha-0.2)<0.001,"hidden form keeps last")
 W.form=0; tick(1); check(root.alpha==1,"back to full after wolf")
 W.combat=false; tick(1); c("debug")
+-- Stormstrike
+local S=NS.storm
+local function cooldown(active,gcd) W.ss.active,W.ss.gcd=active,gcd or false; fire("SPELL_UPDATE_COOLDOWN") end
+cooldown(false); tick(.3); check(S.state=="ready","stormstrike ready")
+cast(17364); tick(.1); check(S.state=="cooling","cast starts the cooldown, even before the game says so")
+tick(.6); cooldown(true); tick(.3); check(S.state=="cooling","real cooldown")
+tick(3); W.ss.active=false; tick(.3); check(S.state=="ready","ready once the cooldown ends, with no event")
+cooldown(true,true); tick(.3); check(S.state=="ready","the global cooldown does not count")
+W.ss.active=SEC; tick(.3); check(S.state=="ready","hidden: keeps last")
+W.ss.active=false; W.ss.known=false; TotemCrossDB.storm.id=nil; tick(.3); check(S.state=="absent","not learned: nothing shown")
+W.ss.known=true
+-- every style, ready and cast, with and without combat
+for _,fight in ipairs{false,true} do
+  W.combat=fight
+  for _,style in ipairs{"conduit","thunderclap","drums","off"} do
+    TotemCrossDB.storm.ready, TotemCrossDB.storm.cast = style, style
+    S.try("both"); tick(3.5)
+    cooldown(true); tick(2.5); cooldown(false); tick(1.5); cast(17364); tick(1.5)
+  end
+end
+W.combat=false; check(true,"all styles run")
+c("test"); tick(14); c("test"); check(true,"test mode with stormstrike")
+c(""); check(NS.preview,"settings window opens and previews"); c(""); check(not NS.preview,"and closes"); c("options"); tick(.3); c("options"); c("debug")
+assert(TotemCrossDB.storm.enabled and TotemCrossDB.storm.jolt)
+
+-- Maelstrom Weapon
+local M=NS.maelstrom
+local function mw(n) W.auras[408498]=n and {applications=n} or nil; fire("UNIT_AURA","player") end
+local function shows(n) return M.describe():find("addon shows "..n,1,true)~=nil end
+NAMES[403]="Lightning Bolt"
+W.combat=false
+check(M.step(false)==nil,"no stacks: nothing moves")
+mw(1); tick(1); check(shows("1"),"one stack")
+for n=2,5 do mw(n); tick(.4) end; tick(1)
+local o=M.step(false)
+check(o.fire[1]<-10 and o.water[1]>10 and o.weapon[2]>5 and math.abs(o.earth[1])<6,"five stacks push the near circles hardest")
+M.draw()
+cast(403); mw(nil); check(M.step(false)~=nil,"cast then buff gone: spend effect"); tick(1.2); check(M.step(false)==nil,"and it ends")
+mw(5); tick(1); mw(nil); cast(403); tick(.1); check(M.step(false).fire[1]<-10,"buff gone then cast: spend effect"); tick(1.2)
+mw(3); tick(1); mw(nil); tick(.5); check(M.step(false)==nil,"expiry shrinks away with no effect")
+mw(SEC); tick(.3); check(M.step(false)==nil and shows("nothing (hidden)"),"secret count never compared")
+mw(4); tick(1); W.combat=true; tick(.3); check(M.step(false)==nil,"hidden in combat: no stale cell")
+local log=TotemCrossDB.maelstrom.log
+check(log[#log]:find("combat | stacks hidden | id 408498 secret",1,true)~=nil,"history says why it went")
+local size=#log; tick(1); check(#log==size,"history only grows on a change")
+W.combat=false; tick(1); check(M.step(false)~=nil,"back when readable")
+TotemCrossDB.maelstrom.enabled=false; tick(.1); check(M.step(false)==nil,"can be turned off")
+TotemCrossDB.maelstrom.enabled=true
+M.try(); tick(8); check(not M.busy(),"demonstration plays and ends")
+c("test"); tick(8); c("test"); check(true,"test mode with maelstrom")
+mw(nil); tick(1); c(""); c(""); c("debug")
+
+-- Lightning Shield discharge
+local D=NS.discharge
+NAMES[324]="Lightning Shield"; NAMES[26364]="Lightning Shield"
+local function sendcast(id) fire("UNIT_SPELLCAST_SENT","player","target","g",id); cast(id) end
+local function said(part) return D.describe():find(part,1,true)~=nil end
+tick(2); W.combat=true
+sendcast(324); tick(.1)
+check(said("seen 0 by cast") and D.step(false,nil)==nil and TotemCrossDB.shieldIds[324],"casting the shield is not a discharge")
+cast(26364); tick(.1); D.draw()
+check(said("seen 1 by cast") and D.step(false,nil).shield[2]~=0,"a shield spell you did not send is one")
+check(not TotemCrossDB.shieldIds[26364] and said("(26364)"),"it is not learned as a shield, and debug names it")
+tick(1.5); check(D.step(false,nil)==nil,"and it ends")
+local under={}; for _,w in ipairs{"weapon","shield","earth","fire","water","air"} do under[w]={1,1} end
+check(D.step(false,under)==under,"other movement passes through")
+for _,s in ipairs{"lash","orb","ring","off"} do
+  TotemCrossDB.discharge.style=s; D.try(); for i=1,10 do tick(.1); D.draw() end
+end
+check(not D.busy(),"all styles play and end")
+TotemCrossDB.discharge.style="ring"; cast(26364); tick(.2)
+check(D.step(false,under).fire[1]~=1,"thunder ring knocks the other circles")
+TotemCrossDB.discharge.style="off"; check(D.step(false,under)==under,"can be turned off")
+TotemCrossDB.discharge.style="lash"; tick(1.5)
+W.combat=false
+D.charges(3); D.charges(2); check(said("1 by count"),"a readable charge dropping is a discharge")
+tick(1); D.charges(0); D.charges(nil); D.charges(0); check(said("1 by count"),"losing the shield or hiding it is not")
+tick(1); D.charges(3); cast(26364); D.charges(2)
+check(said("seen 3 by cast, 1 by count"),"both signs of one discharge count once")
+c("test"); tick(8); c("test"); check(true,"test mode with discharge")
+c(""); c(""); c("debug")
+
+-- Maelstrom Weapon numbered differently
+W.combat=false
+local byName=C_UnitAuras.GetAuraDataBySpellName
+C_UnitAuras.GetAuraDataBySpellName=function() return {applications=3,spellId=777} end
+W.auras[408498]=nil; fire("UNIT_AURA","player")
+check(TotemCrossDB.maelstrom.buffID==777,"the real buff ID is learned from its name")
+local secrecy=C_Secrets.ShouldSpellAuraBeSecret
+C_Secrets.ShouldSpellAuraBeSecret=function(id) return W.combat and id~=777 end
+W.combat=true; W.auras[777]={applications=4}; tick(1)
+check(NS.maelstrom.describe():find("stacks=4",1,true)~=nil,"and it is that ID whose secrecy counts")
+W.combat=false; C_Secrets.ShouldSpellAuraBeSecret=secrecy; C_UnitAuras.GetAuraDataBySpellName=byName
+
+-- Maelstrom Weapon drawn by the game in a fight
+local mael=NS.maelstrom
+local function drawing() return mael.describe():find("display drawing",1,true)~=nil end
+TotemCrossDB.maelstrom.enabled=true; W.auras={}; tick(2)
+check(mael.describe():find("display ready",1,true)~=nil and mael.step(false)==nil,"built beforehand, idle at rest")
+fire("PLAYER_REGEN_DISABLED"); check(drawing(),"a fight hands over at once")
+W.combat=true
+for _,f in ipairs(FRAMES) do rawset(f,"spotMoves",0); rawset(f,"SetPoint",function(s) s.spotMoves=s.spotMoves+1 end) end
+tick(1)
+local moved=0; for _,f in ipairs(FRAMES) do if f.spotMoves and f.spotMoves>=5 then moved=moved+1 end end
+check(moved>=15,"every spark of every layer orbits in a fight")
+local function follows(n) return mael.describe():find("following "..n,1,true)~=nil end
+local function aura(what) fire("UNIT_AURA","player",{[what]={7}}) end
+local function proc(what) fire("PLAYER_SWING",3,0); aura(what); tick(1) end
+check(follows(0) and mael.step(false)==nil,"no stacks followed yet")
+aura("addedAuras"); tick(1); check(follows(0),"a new buff without a swing is not a stack")
+proc("updatedAuraInstanceIDs"); check(follows(0),"nor a buff changing before the first stack")
+proc("addedAuras"); check(follows(1),"a new buff with a swing is the first")
+aura("updatedAuraInstanceIDs"); tick(1); check(follows(1),"a buff changing without a swing is not one")
+aura("updatedAuraInstanceIDs"); cast(17364); tick(1); check(follows(2),"Stormstrike brings one, in either order")
+fire("PLAYER_SWING",3,0); fire("UNIT_AURA","player",{updatedAuraInstanceIDs=SEC}); tick(1); check(follows(3),"a hidden list counts as a change")
+for i=1,4 do proc("updatedAuraInstanceIDs") end
+check(follows(5) and mael.step(false).fire[1]<-10,"up to five, pushing the circles as at rest")
+aura("removedAuraInstanceIDs"); tick(1); check(follows(5),"another buff going changes nothing")
+cast(403); tick(.7); check(follows(5),"nor a cast that spends nothing")
+aura("removedAuraInstanceIDs"); cast(403); check(follows(0) and mael.step(false)~=nil,"a cast as they go spends them")
+tick(2); check(mael.step(false)==nil,"and the effect ends")
+proc("addedAuras"); tick(31); aura("removedAuraInstanceIDs"); tick(1); check(follows(0),"they run out")
+-- One of the owner's fights, as the client reported it: it ended on five.
+for _,e in ipairs{{.9,"addedAuras",true},{7.7,"updatedAuraInstanceIDs",true},{.4,"updatedAuraInstanceIDs",true},{6.3,"updatedAuraInstanceIDs",true},{1.9,"updatedAuraInstanceIDs",true},{1.4,"updatedAuraInstanceIDs",true},{3.1,"updatedAuraInstanceIDs"},{4,"updatedAuraInstanceIDs"},{4,"removedAuraInstanceIDs"}} do
+  tick(e[1]); if e[3] then fire("PLAYER_SWING",3,0) end; aura(e[2])
+end
+check(follows(5),"a recorded fight is followed to its real count")
+NS.storm.locked="fire"; tick(.2); check(TotemCrossDB.maelstrom.fixed,"circles that cannot move are remembered")
+NS.storm.locked=nil
+W.combat=false; fire("PLAYER_REGEN_ENABLED"); tick(1); W.combat=true; fire("PLAYER_REGEN_DISABLED")
+check(mael.step(false).fire[1]<-10,"and then make room for five as a fight starts")
+TotemCrossDB.maelstrom.fixed=nil
+W.combat=false; fire("PLAYER_REGEN_ENABLED"); tick(1)
+check(not drawing() and mael.step(false)==nil,"and come back after it")
+-- a discharge in a fight
+W.combat=true; W.auras={[324]={applications=3}}; tick(1.5)
+local function byHit(n) return D.describe():find(n.." by nature hit",1,true)~=nil end
+local changed={updatedAuraInstanceIDs={7}}
+tick(2); D.hit("target","WOUND",8); check(byHit(0),"a nature hit alone is not a discharge")
+tick(2); D.buffs(changed); D.hit("target","WOUND",4); D.hit("player","WOUND",8); check(byHit(0),"nor fire damage, nor a hit on you")
+tick(2); D.hit("target","WOUND",8); D.buffs(changed); check(byHit(1),"a nature hit with a buff changing is")
+tick(2); D.buffs({removedAuraInstanceIDs={7}}); D.hit("target","WOUND",8); check(byHit(2),"the last charge, in either order")
+tick(2); D.succeeded(999,"Lightning Bolt"); D.hit("target","WOUND",8); D.buffs(changed); check(byHit(2),"your Lightning Bolt is ruled out")
+tick(2); D.hit("target","WOUND",8); D.buffs({updatedAuraInstanceIDs={}}); check(byHit(2),"a buff being added is not enough")
+check(TotemCrossDB.maelstrom.engine~=nil,"display history kept")
+-- The game cannot show a bar by a secret count if the bar has any script on it.
+local scripted=0; for _,bar in ipairs(W.barFrames) do if next(bar.scripts) then scripted=scripted+1 end end
+check(#W.barFrames>=8 and scripted==0,"no scripts on the bars the game shows")
+check(#TotemCrossDB.discharge.log>0 and not NS.containerError,"history kept, no display errors")
+W.combat=false
+
+-- Windfury procs
+do
+    local WF = NS.windfury
+    local function seen() return tonumber(WF.describe():match("seen (%d+) procs")) end
+    local function logged(text)
+        for _, line in ipairs(TotemCrossDB.windfury.log) do
+            if line:find(text, 1, true) then return true end
+        end
+        return false
+    end
+    tick(2)
+    local before = seen()
+    check(not WF.succeeded(8232, "Windfury Weapon") and not WF.succeeded(8512, "Windfury Totem"), "casting the imbue or totem is not a proc")
+    check(WF.succeeded(25504, "Windfury Attack") and seen() == before + 1, "a Windfury success is a proc")
+    tick(2); fire("COMBAT_TEXT_UPDATE", "EXTRA_ATTACKS")
+    check(seen() == before + 2, "so is the combat text's extra attacks")
+    tick(2); fire("COMBAT_TEXT_UPDATE", SEC)
+    check(seen() == before + 2, "a hidden combat text type is not read")
+    fire("UNIT_COMBAT", "target", "WOUND", "", 40, 1)
+    fire("PLAYER_SWING", 2.6, 0)
+    fire("UNIT_COMBAT", "target", "WOUND", "", SEC, SEC)
+    check(logged("success 25504 Windfury Attack") and logged("hit target WOUND school 1")
+        and logged("swing 0 2.6") and logged("school hidden"), "what arrived is kept")
+    for i = 1, 500 do WF.hit("target", "WOUND", 1) end
+    check(#TotemCrossDB.windfury.log == 400, "and capped")
+
+    -- Extra hits
+    check(W.textUnit == "player", "combat text is asked for")
+    tick(3)
+    W.imbue = 283; cast(8232); tick(3)
+    check(NS.windfuryPossible(), "possible with the imbue")
+    local function hit(action, school) fire("UNIT_COMBAT", "target", action or "WOUND", "", SEC, school or 1) end
+    local function count(what) local b = seen(); what(); tick(2); return seen() - b end
+    check(count(function() fire("PLAYER_SWING", 3, 0); tick(.5); hit() end) == 0, "a swing's own hit is not a proc")
+    check(count(function() cast(17364); hit() end) == 0, "nor is Stormstrike's")
+    check(count(function() fire("PLAYER_SWING", 3, 0); cast(17364); hit(); tick(1.4); hit() end) == 0, "nor both at once")
+    check(count(function() fire("PLAYER_SWING", 3, 0); tick(.3); hit(); tick(.4); hit(); tick(.5); hit() end) == 1, "weapon: two extra hits, one proc")
+    check(count(function() fire("PLAYER_SWING", 3, 0); tick(.3); hit(); hit() end) == 1, "one extra hit is a proc")
+    check(count(function() hit("WOUND", 4); hit("HEAL") end) == 0, "fire and heals are not")
+    check(count(function() cast(421); tick(.6); hit("MISS") end) == 0, "nor a spell missing")
+    check(count(function() fire("PLAYER_SWING", 3, 0); tick(.3); hit(); fire("COMBAT_TEXT_UPDATE", "EXTRA_ATTACKS"); tick(.8); hit() end) == 1, "text and hit count once")
+    W.group = true; check(count(function() hit() end) == 0, "others' hits are not taken for yours in a group"); W.group = false
+    W.pet = true; check(count(function() hit() end) == 0, "nor a pet's"); W.pet = false
+    W.imbue = 29; T = T + 5; tick(1); cast(36936); tick(1)
+    check(count(function() hit() end) == 0, "not without Windfury")
+    W.slots = { [4] = { 8512, T, 300 } }; cast(8512); tick(1)
+    check(count(function() hit() end) == 1, "the totem is enough")
+
+    -- Two real fights
+    local found = {}
+    for i, fight in ipairs(FIGHTS) do
+        T = T + 10
+        local shift, b, at = T - fight[1][1], seen(), {}
+        for _, e in ipairs(fight) do
+            T = e[1] + shift
+            local was = seen()
+            if e[2] == "swing" then fire("PLAYER_SWING", 3.33, 0)
+            elseif e[2] == "cast" then WF.succeeded(e[3], e[4])
+            else hit(e[3], e[4]) end
+            if seen() > was then at[#at + 1] = ("%.2f"):format(e[1]) end
+        end
+        found[i] = table.concat(at, " ")
+        print("    fight " .. i .. ": " .. found[i])
+    end
+    check(found[1] == "453844.86 453927.12 454027.96 454028.88 454081.65", "first fight's extra hits")
+    check(found[2] == "454150.60 454156.11", "second fight's extra hits")
+    W.slots = {}; W.imbue = nil
+end
+
+
+-- ghost wolf: wisps in, mist while in the form, wisps out
+do
+  W.combat=false; W.hidden=false; W.form=0; tick(1.5)
+  check(not NS.wolf.on(), "out of the form to start")
+  W.form=1; tick(0.2); check(NS.wolf.on() and root.alpha>0.5, "circles stay lit while the wisps leave them")
+  tick(0.4); check(math.abs(root.alpha-0.2)<0.001, "dimmed once the wisps have arrived")
+  tick(2); check(NS.wolf.on(), "still the wolf")
+  W.form=0; tick(0.1); check(not NS.wolf.on(), "leaving")
+  tick(2); check(math.abs(root.alpha-0.33)<0.001, "back to 33% after leaving")
+  TotemCrossDB.wolf.spirit=false; W.form=1; tick(1); check(math.abs(root.alpha-0.2)<0.001, "plain head dims too")
+  W.form=0; tick(1); TotemCrossDB.wolf.spirit=true
+  NS.wolf.try(); tick(1); check(NS.wolf.on(), "settings Play enters the form")
+  tick(4); check(not NS.wolf.on(), "and leaves it again")
+  NAMES[2645]="Ghost Wolf"; W.combat=true; W.form=1; tick(2); W.form=SEC; tick(1); check(NS.wolf.on(), "hidden form keeps the wolf"); W.form=0; W.combat=false; tick(1)
+end

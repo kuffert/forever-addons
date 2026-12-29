@@ -2,7 +2,8 @@
 -- element: filled means the totem is up and reaching you, empty means it is not,
 -- a colored symbol alone means it is up but the game will not let an addon tell
 -- whether you are in range. The other two are your weapon imbue and your
--- Lightning Shield with its charges.
+-- Lightning Shield with its charges. Stormstrike lives on the imbue circle; see
+-- Storm.lua. Maelstrom Weapon grows between Fire and Water; see Maelstrom.lua.
 
 local ADDON_NAME, ns = ...
 local MEDIA = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Media\\"
@@ -105,24 +106,23 @@ local function drawFill(fill)
     fill.tex:SetSize(size, size)
 end
 
--- A wolf's head over the middle of the pyramid while you are in Ghost Wolf. It
--- keeps its own strength while everything under it dims.
-local wolf = CreateFrame("Frame", nil, cross)
-wolf:SetSize(ARC, ARC)
-wolf:SetPoint("CENTER", cross, "CENTER", 0, (RADIUS + SHIELD_Y) / 3)
-wolf:SetFrameLevel(cross:GetFrameLevel() + 20)
-wolf:SetIgnoreParentAlpha(true)
-local wolfFill = newFill(wolf, "disc.tga", { 0.72, 0.88, 1.00 }, 0, ARC)
-local wolfMark = newFill(wolf, "wolf.tga", DARK, 1, ARC)
-
 local shownAlpha = IDLE_ALPHA
 cross:SetAlpha(shownAlpha)
 
 local function animate(elapsed)
     -- Full strength in combat, and while testing or moving it.
-    local goal = (InCombatLockdown() or testing or unlocked) and 1 or IDLE_ALPHA
-    if inWolf and not testing and not unlocked then goal = WOLF_ALPHA end
-    if shownAlpha ~= goal then
+    local editing = testing or unlocked or ns.preview or (ns.storm and ns.storm.busy())
+        or (ns.maelstrom and ns.maelstrom.busy() or ns.discharge.busy())
+        or (ns.windfury and ns.windfury.busy())
+    local goal = (InCombatLockdown() or editing) and 1 or IDLE_ALPHA
+    -- The settings window's Play shows the form as it really looks.
+    local asWolf = ns.wolf.on() and (not editing or ns.wolf.demoing())
+    if asWolf then goal = WOLF_ALPHA end
+    local gathering = asWolf and ns.wolf.gathering(shownAlpha)
+    if gathering then
+        shownAlpha = gathering
+        cross:SetAlpha(shownAlpha)
+    elseif shownAlpha ~= goal then
         local step = elapsed / FILL_TIME
         if goal > shownAlpha then
             shownAlpha = math.min(goal, shownAlpha + step)
@@ -612,7 +612,9 @@ local function render()
     else
         updateImbue()
         paintImbue(imbueKey)
-        paintShield(shieldCharges())
+        local charges = shieldCharges()
+        paintShield(charges)
+        ns.discharge.charges(charges)
     end
     for _, bySlot in pairs(containers) do
         for _, container in pairs(bySlot) do
@@ -627,14 +629,17 @@ local function render()
     end
     updateWolf()
     local wolfShown = inWolf
-    if testing then wolfShown = math.floor(now / 1.5) % 4 == 3 end
-    wolfFill.on, wolfMark.on = wolfShown, wolfShown
-    cross:SetShown(isShaman or testing or unlocked)
+    if testing then wolfShown = math.floor(now / 1.5) % 4 >= 2 end
+    ns.wolf.set(wolfShown)
+    if not testing then ns.storm.read() end
+    ns.maelstrom.read()
+    cross:SetShown(isShaman or testing or unlocked or ns.preview or false)
 end
 
 -- Casts ------------------------------------------------------------------------
 
 local function onCast(spellID)
+    if isSecret(spellID) then ns.discharge.hiddenCast() end
     if type(spellID) ~= "number" or isSecret(spellID) then return end
     local totem = totemFor(spellID)
     local name = spellName(spellID) or ""
@@ -643,6 +648,15 @@ local function onCast(spellID)
         inWolf = true
         return
     end
+    -- A proc, not a cast: it spends and teaches nothing.
+    if ns.windfury.succeeded(spellID, name) then return end
+    ns.maelstrom.cast(name)
+    if name == "Stormstrike" then
+        ns.storm.cast(spellID)
+        return
+    end
+    -- Also true of a discharge, which is not a spell to learn.
+    if ns.discharge.succeeded(spellID, name) then return end
     if name == "Lightning Shield" then
         learnShieldId(spellID)
         db.shieldIds[spellID] = true
@@ -698,14 +712,84 @@ end
 local driver = CreateFrame("Frame")
 local since = 0
 
+-- Put every circle where the effects now want it.
+local function moveCircles()
+    ns.storm.update(testing,
+        ns.windfury.step(testing, ns.discharge.step(testing, ns.maelstrom.step(testing))))
+end
+
 driver:SetScript("OnUpdate", function(_, elapsed)
     animate(elapsed)
+    if db then
+        moveCircles()
+        ns.maelstrom.draw()
+        ns.discharge.draw()
+        ns.windfury.draw()
+        ns.wolf.draw()
+    end
     since = since + elapsed
     if since < TICK or not db then return end
     since = 0
     learnCall()
     render()
 end)
+
+-- The circles Stormstrike's effects move, with where each belongs.
+local function widgets()
+    local list = {
+        { name = "weapon", frame = weapon, x = 0, y = RADIUS / 2 },
+        { name = "shield", frame = shield, x = 0, y = SHIELD_Y },
+    }
+    for slot, info in ipairs(SLOTS) do
+        local angle = math.rad(info.angle)
+        list[#list + 1] = { name = info.name:lower(), frame = dots[slot],
+            x = RADIUS * math.cos(angle), y = RADIUS * math.sin(angle) + RADIUS / 2 }
+    end
+    return list
+end
+
+-- The color each circle's wisp flies in.
+function ns.wolfColor(name)
+    if name == "shield" then return SHIELD_COLOR end
+    if name == "weapon" then
+        local imbue = IMBUES[imbueKey]
+        return imbue and SLOTS[imbue.slot].color or GREY
+    end
+    for _, info in ipairs(SLOTS) do
+        if info.name:lower() == name then return info.color end
+    end
+    return GREY
+end
+
+function ns.wolfSettings()
+    return db and db.wolf
+end
+
+function ns.maelstromSettings()
+    return db and db.maelstrom
+end
+
+function ns.dischargeSettings()
+    return db and db.discharge
+end
+
+-- Whether an extra hit on your target could be a Windfury proc: the imbue or the
+-- totem is up, and nobody else's hits could be taken for yours.
+function ns.windfuryPossible()
+    local grouped, pet = IsInGroup(), UnitExists("pet")
+    if isSecret(grouped) or isSecret(pet) or grouped or pet then return false end
+    if imbueKey == "windfury" or imbueKey == "unknown" then return true end
+    local air = active[4]
+    return air ~= nil and spellName(air.spellID) == "Windfury Totem"
+end
+
+function ns.windfurySettings()
+    return db and db.windfury
+end
+
+function ns.stormSettings()
+    return db and db.storm
+end
 
 local function applyPlacement()
     cross:ClearAllPoints()
@@ -725,10 +809,17 @@ driver:RegisterEvent("ADDON_LOADED")
 driver:RegisterEvent("PLAYER_ENTERING_WORLD")
 driver:RegisterEvent("PLAYER_TOTEM_UPDATE")
 driver:RegisterEvent("PLAYER_REGEN_ENABLED")
+driver:RegisterEvent("PLAYER_REGEN_DISABLED")
 driver:RegisterEvent("PLAYER_DEAD")
+driver:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+pcall(driver.RegisterEvent, driver, "PLAYER_SWING")
+pcall(driver.RegisterEvent, driver, "COMBAT_TEXT_UPDATE")
+driver:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
 driver:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+driver:RegisterUnitEvent("UNIT_AURA", "player")
+driver:RegisterUnitEvent("UNIT_COMBAT", "player", "target")
 
-driver:SetScript("OnEvent", function(_, event, arg1, _, spellID)
+driver:SetScript("OnEvent", function(_, event, arg1, arg2, spellID, sentID, school)
     if event == "ADDON_LOADED" then
         if arg1 ~= ADDON_NAME then return end
         TotemCrossDB = TotemCrossDB or {}
@@ -742,18 +833,57 @@ driver:SetScript("OnEvent", function(_, event, arg1, _, spellID)
         db.shieldIds = db.shieldIds or {} -- Lightning Shield spells you have cast
         db.shieldMax = db.shieldMax or 3  -- most charges seen
         for id in pairs(db.shieldIds) do learnShieldId(id) end
+        db.storm = db.storm or {}
+        ns.storm.init(db.storm, cross, widgets())
+        db.maelstrom = db.maelstrom or {}
+        ns.maelstrom.init(db.maelstrom, cross, widgets())
+        db.discharge = db.discharge or {}
+        ns.discharge.init(db.discharge, cross, widgets())
+        db.windfury = db.windfury or {}
+        ns.windfury.init(db.windfury, cross, widgets())
+        db.wolf = db.wolf or {}
+        ns.wolf.init(db.wolf, cross, widgets(), (RADIUS + SHIELD_Y) / 3)
         applyPlacement()
     elseif not db then
         return
+    elseif event == "UNIT_COMBAT" then
+        -- unit, action, flags, amount, school
+        ns.discharge.hit(arg1, arg2, school)
+        ns.windfury.hit(arg1, arg2, school)
+    elseif event == "COMBAT_TEXT_UPDATE" then
+        ns.windfury.combatText(arg1)
+    elseif event == "UNIT_AURA" then
+        ns.maelstrom.read()
+        ns.discharge.charges(shieldCharges())
+        ns.maelstrom.buffs(arg2)
+        ns.discharge.buffs(arg2)
+    elseif event == "UNIT_SPELLCAST_SENT" then
+        -- This one carries the target first, so the spell is one along.
+        if type(sentID) == "number" and not isSecret(sentID) then ns.discharge.sent(sentID, spellName(sentID)) end
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        -- The last moment the circles holding the game's displays can be moved.
+        ns.maelstrom.combat(true)
+        moveCircles()
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         onCast(spellID)
     elseif event == "PLAYER_TOTEM_UPDATE" then
         if not isSecret(arg1) and SLOTS[arg1] then refreshSlot(arg1) end
+    elseif event == "PLAYER_SWING" then
+        ns.maelstrom.strike()
+        ns.windfury.swing(arg1, arg2)
+    elseif event == "SPELL_UPDATE_COOLDOWN" then
+        ns.storm.read(true)
     elseif event == "PLAYER_DEAD" then
         wipe(active)
     else
         if event == "PLAYER_ENTERING_WORLD" then
             isShaman = select(2, UnitClass("player")) == "SHAMAN"
+            ns.maelstrom.entered()
+            ns.windfury.listen()
+        end
+        if event == "PLAYER_REGEN_ENABLED" then
+            ns.maelstrom.combat(false)
+            ns.maelstrom.read()
         end
         for slot = 1, 4 do refreshSlot(slot) end
     end
@@ -816,6 +946,10 @@ local function debugReport()
     say(("Lightning Shield: charges=%s of %s | addon shows %s"):format(
         describe(shieldCharges()), tostring(db.shieldMax), tostring(shield.state)))
     say(("Ghost Wolf: form=%s | addon shows %s"):format(describe(GetShapeshiftForm()), tostring(inWolf)))
+    say(ns.storm.describe())
+    say(ns.maelstrom.describe())
+    say(ns.discharge.describe())
+    say(ns.windfury.describe())
     if ns.containerError then say("aura display failed: " .. ns.containerError) end
     db.report = lines -- also saved to disk at the next /reload or logout
     showCopyWindow(table.concat(lines, "\n"))
@@ -850,7 +984,9 @@ SlashCmdList.TOTEMCROSS = function(input)
         say("position and size reset.")
     elseif command == "debug" then
         debugReport()
+    elseif command == "" or command == "options" then
+        ns.openOptions()
     else
-        say("/tc test | unlock | lock | scale 50-300 | reset | debug")
+        say("/tc (settings) | test | unlock | lock | scale 50-300 | reset | debug")
     end
 end

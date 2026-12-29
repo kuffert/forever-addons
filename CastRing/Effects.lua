@@ -101,24 +101,32 @@ function fx.apply()
     if not db.burst then burst:Hide() end
 end
 
-function fx.begin(key, rgb)
-    theme, color = key, rgb
-    hideLive()
-    glow:Hide()
+function fx.tint(rgb)
+    color = rgb
     glow:SetVertexColor(rgb[1], rgb[2], rgb[3])
     for _, tex in ipairs(comet) do
         -- A little toward white, so the tip stands out from the ring.
         tex:SetVertexColor(0.5 + rgb[1] / 2, 0.5 + rgb[2] / 2, 0.5 + rgb[3] / 2)
     end
     for _, tex in ipairs(motes) do
-        tex:SetTexture(MEDIA .. (MOTE_TEX[key] or "spark.tga"))
         tex:SetVertexColor(rgb[1], rgb[2], rgb[3])
+    end
+end
+
+function fx.begin(key, rgb)
+    theme = key
+    hideLive()
+    glow:Hide()
+    fx.tint(rgb)
+    for _, tex in ipairs(motes) do
+        tex:SetTexture(MEDIA .. (MOTE_TEX[key] or "spark.tga"))
     end
     light(0)
 end
 
--- arc is the share of the ring drawn; channel means it is draining.
-function fx.update(elapsed, arc, channel)
+-- arc is the share of the ring drawn; channel means it is draining; progress is
+-- the share of the cast's time that has passed.
+function fx.update(elapsed, arc, channel, progress)
     clock = clock + elapsed
     local size = db.size
     local band = size / 2 * db.thickness / 100
@@ -130,7 +138,7 @@ function fx.update(elapsed, arc, channel)
         place(glow, anchor, 0, 0, size * (1.5 + 0.5 * arc) * pulse, db.glow / 100 * arc * arc)
     end
 
-    if db.comet then
+    if db.comet and not ns.specials.replaces("comet") then
         local behind = channel and TRAIL_STEP or -TRAIL_STEP
         for i, tex in ipairs(comet) do
             local share = arc + behind * (i - 1)
@@ -145,17 +153,24 @@ function fx.update(elapsed, arc, channel)
         end
     end
 
-    if db.motes then
-        -- Faster and brighter as the cast closes.
-        angle = (angle + elapsed * db.moteSpeed / 100 * (0.25 + 1.1 * arc * arc)) % 1
+    if db.motes and not ns.specials.replaces("motes") then
+        -- A cast draws them in from farther out, faster and brighter as it
+        -- closes. A channel just keeps them circling.
+        local rate, spread, alpha = 0.5, 0, 0.8
+        if not channel then
+            rate = 0.25 + 1.1 * arc * arc
+            spread = size * db.moteSpread / 100 * (1 - progress)
+            alpha = 0.55 + 0.45 * arc
+        end
+        angle = (angle + elapsed * db.moteSpeed / 100 * rate) % 1
         for i, tex in ipairs(motes) do
             if i <= db.moteCount then
                 local share = angle + (i - 1) / db.moteCount
-                local reach = size / 2 + math.max(5, size * 0.09)
+                local reach = size / 2 + math.max(5, size * 0.09) + spread
                     + size * 0.025 * math.sin(clock * 5 + i * 2)
                 local x, y = onRing(share, reach)
                 tex:SetRotation(share * TAU)
-                place(tex, ring, x, y, math.max(6, size * 0.13), 0.35 + 0.65 * arc)
+                place(tex, ring, x, y, math.max(6, size * 0.13), alpha)
             else
                 tex:Hide()
             end
@@ -224,7 +239,7 @@ function fx.finish(kind)
     hideLive()
     if kind == "done" then
         light(1)
-        if db.burst then explode() end
+        if db.burst and not ns.specials.replaces("burst") then explode() end
     else
         glow:Hide()
     end

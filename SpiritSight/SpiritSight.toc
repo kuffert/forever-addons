@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: SpiritSight
-## Notes: The world fades to spirit colors while you are in Ghost Wolf.
-## Version: 0.1.0
+## Notes: The world turns moonlit while you are in Ghost Wolf.
+## Version: 0.2.0
 ## SavedVariables: SpiritSightDB
 
 SpiritSight.lua

@@ -1,15 +1,19 @@
 -- CastRing: your cast bar as a ring that fills counter-clockwise from the top,
 -- quickly at first and slowing as it closes. Channels drain the same way.
+-- Instant spells flash up already full.
 
 local ADDON_NAME, ns = ...
 local MEDIA = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Media\\"
 
 ns.DEFAULTS = {
     size = 90, thickness = 14, gap = 4, curve = 2.2, holdBack = 35, track = 35, textSize = 13,
-    showName = true, finishFlash = true, interruptFlash = true, hideDefault = true,
+    showName = true, instant = true, finishFlash = true, interruptFlash = true, hideDefault = true,
     x = 0, y = -90,
     comet = true, charge = true, glow = 60, burst = true, burstSize = 100,
-    motes = true, moteCount = 6, moteSpeed = 100,
+    motes = true, moteCount = 6, moteSpeed = 100, moteSpread = 100,
+    swing = true, swingTime = false, swingHide = true,
+    specials = true, specialSounds = true,
+    swingSize = 130, swingThickness = 10, swingX = 0, swingY = -200,
 }
 
 local FINISH_TIME, INTERRUPT_TIME, FADE_TIME = 0.35, 0.45, 0.15
@@ -17,6 +21,8 @@ local FINISH_TIME, INTERRUPT_TIME, FADE_TIME = 0.35, 0.45, 0.15
 local db
 local cast       -- the cast on screen: { start, stop, channel, name, spellID }
 local outro      -- how it is leaving: { kind, age, length }
+local sent = {}  -- casts the player asked for and has not heard back about
+local instant    -- an instant spell waiting a frame: { name, spellID }
 local lastNote = "no cast seen yet"
 
 local function isSecret(value)
@@ -93,20 +99,43 @@ label:SetPoint("TOP", ring, "BOTTOM", 0, -4)
 
 local color = ns.OTHER_COLOR
 local themed = true        -- a symbol in the middle, not a spell icon
+local coreColor            -- set when a special colours the middle on its own
+local coreBright = 1
 ns.ring, ns.center = ring, center
 
 -- Sets how brightly the middle shines, 0 to 1.
 function ns.lightCore(bright)
+    coreBright = bright
     if themed then
-        disc:SetVertexColor(color[1] * bright, color[2] * bright, color[3] * bright)
+        local c = coreColor or color
+        ns.shownCore = c
+        disc:SetVertexColor(c[1] * bright, c[2] * bright, c[3] * bright)
     else
         icon:SetVertexColor(bright, bright, bright)
     end
 end
 
 local function paintRing(r, g, b)
+    ns.shownColor = { r, g, b }
     left.fill:SetVertexColor(r, g, b)
     right.fill:SetVertexColor(r, g, b)
+end
+
+-- For specials: recolour the middle, or everything around it.
+function ns.setCore(rgb)
+    coreColor = { rgb[1], rgb[2], rgb[3] }
+    if not themed then
+        themed = true
+        icon:Hide()
+    end
+    ns.lightCore(coreBright)
+end
+
+function ns.tint(rgb)
+    color = { rgb[1], rgb[2], rgb[3] }
+    paintRing(color[1], color[2], color[3])
+    ns.fx.tint(color)
+    ns.lightCore(coreBright)
 end
 
 -- fraction is the share of the circle drawn, counter-clockwise from the top.
@@ -146,6 +175,7 @@ function ns.applySettings()
     label:SetFont(STANDARD_TEXT_FONT, db.textSize, "OUTLINE")
     label:SetShown(db.showName)
     ns.fx.apply()
+    ns.swing.apply()
 end
 
 -- What the middle shows ------------------------------------------------------
@@ -153,8 +183,22 @@ end
 local function dress(name, spellID, texture)
     local key = ns.BY_NAME[name or ""] or "other"
     local theme = ns.THEMES[key]
-    themed = theme ~= nil
-    if theme then
+    local special = ns.specials.find(name, spellID)
+    local look = special and special.look
+    ns.specials.choose(special)
+    coreColor = look and look.core
+    themed = look ~= nil or theme ~= nil
+    if look then
+        color = look.color or (theme and theme.color) or ns.OTHER_COLOR
+        local core = coreColor or color
+        disc:SetVertexColor(core[1], core[2], core[3])
+        if look.symbol then
+            glyph:SetTexture(MEDIA .. look.symbol)
+            glyph:SetVertexColor(0.06, 0.06, 0.08)
+        end
+        glyph:SetShown(look.symbol ~= nil)
+        icon:Hide()
+    elseif theme then
         color = theme.color
         disc:SetVertexColor(color[1], color[2], color[3])
         glyph:SetTexture(MEDIA .. theme.symbol)
@@ -176,28 +220,57 @@ local function dress(name, spellID, texture)
     ns.fx.begin(key, color)
 end
 
+local function share(from, to)
+    return math.max(0, math.min(1, (GetTime() - from) / (to - from)))
+end
+
 -- Casting --------------------------------------------------------------------
+
+local function present()
+    ring:SetScale(1)
+    ring:SetPoint("CENTER", anchor, "CENTER", 0, 0)
+    anchor:SetAlpha(1)
+    anchor:Show()
+end
 
 function ns.begin(name, spellID, texture, start, stop, channel)
     cast = { name = name, spellID = spellID, start = start, stop = stop, channel = channel }
     outro = nil
     dress(name, spellID, texture)
-    ring:SetScale(1)
-    ring:SetPoint("CENTER", anchor, "CENTER", 0, 0)
-    anchor:SetAlpha(1)
-    anchor:Show()
-    local t = math.max(0, math.min(1, (GetTime() - start) / (stop - start)))
+    present()
+    local t = share(start, stop)
     setArc(channel and 1 - ns.ease(t) or ns.ease(t))
-    ns.fx.update(0, ns.arc, channel)
+    ns.specials.begin(channel)
+    ns.fx.update(0, ns.arc, channel, t)
+    ns.specials.update(0, t, ns.arc)
+end
+
+-- A spell with no cast time: the ring appears full and goes straight to the
+-- finishing effects.
+function ns.instant(name, spellID, texture, silent)
+    cast = nil
+    dress(name, spellID, texture)
+    present()
+    setArc(1)
+    ns.specials.begin(false)
+    ns.specials.finish("done", silent)
+    ns.fx.finish("done")
+    if db.finishFlash then
+        outro = { kind = "done", age = 0, length = ns.specials.lasts() or FINISH_TIME }
+    else
+        ns.specials.clear()
+        outro = { kind = "quiet", age = 0, length = FINISH_TIME }
+    end
 end
 
 -- kind is "done", "interrupted" or "quiet".
 function ns.finish(kind)
     if not cast then return end
+    ns.specials.finish(kind, cast.quiet)
     ns.fx.finish(kind)
     local length = FADE_TIME
     if kind == "done" and db.finishFlash then
-        length = FINISH_TIME
+        length = ns.specials.lasts() or FINISH_TIME
         if not cast.channel then setArc(1) end
     elseif kind == "interrupted" and db.interruptFlash then
         length = INTERRUPT_TIME
@@ -205,6 +278,7 @@ function ns.finish(kind)
         label:SetText("Interrupted")
     else
         kind = "quiet"
+        ns.specials.clear()
     end
     outro = { kind = kind, age = 0, length = length, channel = cast.channel }
     cast = nil
@@ -215,11 +289,13 @@ local function playOutro(elapsed)
     local t = outro.age / outro.length
     if t >= 1 then
         outro = nil
+        ns.specials.clear()
         anchor:Hide()
         return
     end
     anchor:SetAlpha(1 - t * t)
     if outro.kind == "done" then
+        ns.specials.outro(t, elapsed)
         -- A brightening swell.
         ring:SetScale(1 + 0.18 * t)
         local white = math.max(0, 1 - 2.5 * t)
@@ -267,6 +343,39 @@ local function stillCasting()
     return UnitCastingInfo("player") ~= nil or UnitChannelInfo("player") ~= nil
 end
 
+-- Instant spells -------------------------------------------------------------
+
+-- Only what the player asked for counts: procs and other triggered spells
+-- succeed too, but are never "sent".
+local function remember(castGUID, spellID)
+    if castGUID == nil or isSecret(castGUID) then return end
+    sent[castGUID] = spellID
+end
+
+local function forget(castGUID)
+    if castGUID == nil or isSecret(castGUID) then return nil end
+    local spellID = sent[castGUID]
+    sent[castGUID] = nil
+    return spellID
+end
+
+-- A channel also "succeeds" as it begins, sometimes before it is announced, so
+-- wait a frame to see whether anything is being cast.
+local function queueInstant(spellID)
+    if not db.instant or spellID == nil or isSecret(spellID) then return end
+    local name = C_Spell.GetSpellName(spellID)
+    if name == nil or isSecret(name) then return end
+    instant = { name = name, spellID = spellID }
+end
+
+local function showInstant()
+    local spell = instant
+    instant = nil
+    if (cast and not cast.preview) or stillCasting() then return end
+    lastNote = "instant: " .. spell.name
+    ns.instant(spell.name, spell.spellID)
+end
+
 -- Default cast bars ------------------------------------------------------------
 
 local hider = CreateFrame("Frame")
@@ -275,6 +384,7 @@ local hooked, moved = false, nil
 
 function ns.hideDefaults()
     if not db then return end
+    ns.swing.hideDefaults()
     local blizzard = PlayerCastingBarFrame or CastingBarFrame
     if blizzard and not hooked then
         hooked = true
@@ -304,13 +414,22 @@ local PREVIEW = {
     { "Flametongue Weapon", 2 }, { "Frostbrand Weapon", 2 }, { "Rockbiter Weapon", 2 },
     { "Astral Recall", 3 }, { "Hearthstone", 3, texture = "Interface\\Icons\\INV_Misc_Rune_01" },
     { "Fishing", 3, texture = "Interface\\Icons\\Trade_Fishing", channel = true },
+    { "Earth Shock", instant = true },
 }
 local previewing, previewIndex, previewWait = false, 0, 0
+local samples = PREVIEW -- plus one for each special this class has
 
 function ns.setPreview(value)
     previewing = value
     previewWait = 0
+    if value then
+        samples = {}
+        for _, list in ipairs({ PREVIEW, ns.specials.previews() }) do
+            for _, spell in ipairs(list) do samples[#samples + 1] = spell end
+        end
+    end
     anchor:EnableMouse(value)
+    ns.swing.setPreview(value)
     if not value and cast and cast.preview then ns.finish("quiet") end
 end
 
@@ -318,16 +437,45 @@ function ns.isPreviewing()
     return previewing
 end
 
+local focus -- one sample to loop, in place of the whole list
+
+-- Loops one spell's sample, or goes back to all of them when given nothing.
+function ns.focusPreview(sample)
+    focus = sample
+    if not previewing or (cast and not cast.preview) then return end
+    cast, outro, previewWait = nil, nil, 0
+    ns.specials.clear()
+    anchor:Hide()
+end
+
 local function nextPreview(elapsed)
     previewWait = previewWait - elapsed
     if previewWait > 0 then return end
-    previewIndex = previewIndex % #PREVIEW + 1
-    local spell = PREVIEW[previewIndex]
+    if not focus then previewIndex = previewIndex % #samples + 1 end
+    local spell = focus or samples[previewIndex]
+    previewWait = 0.6
+    if spell.instant then
+        -- Silent: a sound every couple of seconds would wear thin.
+        if db.instant or focus then ns.instant(spell[1], nil, nil, true) end
+        return
+    end
     local now = GetTime()
     ns.begin(spell[1], nil, spell.texture, now, now + spell[2], spell.channel)
+    cast.preview, cast.quiet = true, true
+    -- Some get interrupted; specials are left to play through.
+    cast.cut = not focus and previewIndex % 4 == 0 and previewIndex <= #PREVIEW and 0.6 or nil
+end
+
+-- Plays one spell's look without casting it: /cr try <spell name>
+function ns.try(name, seconds)
+    local special = ns.specials.find(name)
+    if not seconds and special and special.preview and special.preview.instant then
+        ns.instant(name)
+        return
+    end
+    local now = GetTime()
+    ns.begin(name, nil, nil, now, now + (seconds or 3), false)
     cast.preview = true
-    cast.cut = previewIndex % 4 == 0 and 0.6 or nil -- some get interrupted
-    previewWait = 0.6
 end
 
 -- Update and events -----------------------------------------------------------
@@ -335,6 +483,7 @@ end
 local driver = CreateFrame("Frame")
 
 driver:SetScript("OnUpdate", function(_, elapsed)
+    if instant then showInstant() end
     if cast then
         local t = (GetTime() - cast.start) / (cast.stop - cast.start)
         if cast.cut and t >= cast.cut then
@@ -349,7 +498,8 @@ driver:SetScript("OnUpdate", function(_, elapsed)
         else
             t = math.max(0, math.min(1, t))
             setArc(cast.channel and 1 - ns.ease(t) or ns.ease(t))
-            ns.fx.update(elapsed, ns.arc, cast.channel)
+            ns.fx.update(elapsed, ns.arc, cast.channel, t)
+            ns.specials.update(elapsed, t, ns.arc)
         end
     elseif outro then
         playOutro(elapsed)
@@ -360,12 +510,15 @@ end)
 
 driver:RegisterEvent("ADDON_LOADED")
 driver:RegisterEvent("PLAYER_ENTERING_WORLD")
-for _, event in ipairs({ "START", "STOP", "SUCCEEDED", "INTERRUPTED", "FAILED", "DELAYED",
+for _, event in ipairs({ "SENT", "START", "STOP", "SUCCEEDED", "INTERRUPTED", "FAILED", "DELAYED",
     "CHANNEL_START", "CHANNEL_UPDATE", "CHANNEL_STOP" }) do
     driver:RegisterUnitEvent("UNIT_SPELLCAST_" .. event, "player")
 end
 
-driver:SetScript("OnEvent", function(_, event, arg1)
+driver:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
+    if event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_INTERRUPTED" then
+        forget(arg2) -- it will not succeed now
+    end
     if event == "ADDON_LOADED" then
         if arg1 ~= ADDON_NAME then return end
         CastRingDB = CastRingDB or {}
@@ -380,12 +533,18 @@ driver:SetScript("OnEvent", function(_, event, arg1)
     elseif event == "PLAYER_ENTERING_WORLD" then
         ns.hideDefaults()
         if C_Timer then C_Timer.After(2, ns.hideDefaults) end
+    elseif event == "UNIT_SPELLCAST_SENT" then
+        remember(arg3, arg4) -- unit, target, castGUID, spellID
     elseif event == "UNIT_SPELLCAST_START" then
+        forget(arg2) -- it has a cast time, so it is not an instant
         start(false)
     elseif event == "UNIT_SPELLCAST_CHANNEL_START" then
+        forget(arg2)
         start(true)
     elseif event == "UNIT_SPELLCAST_DELAYED" or event == "UNIT_SPELLCAST_CHANNEL_UPDATE" then
         retime()
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" and forget(arg2) then
+        queueInstant(arg3)
     elseif not cast or cast.preview or stillCasting() then
         -- Another spell failing or landing while this one carries on.
         return
@@ -414,4 +573,5 @@ function ns.debug()
     ns.say("last: " .. lastNote)
     ns.say("default bars: Blizzard " .. ((PlayerCastingBarFrame or CastingBarFrame) and "found" or "not found")
         .. ", Ellesmere " .. (ERB_CastBarFrame and "found" or "not found"))
+    ns.swing.debug()
 end

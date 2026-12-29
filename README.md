@@ -5,9 +5,9 @@ on the English client.
 
 | Addon | What it does | Commands |
 |---|---|---|
-| **SpiritSight** | Mutes the screen while you are in Ghost Wolf | `/sight` |
-| **TotemCross** | Totems and whether they reach you, weapon imbue, Lightning Shield charges, Ghost Wolf | `/tc` |
-| **CastRing** | A radial cast bar with an elemental symbol and cast effects | `/cr` |
+| **SpiritSight** | Turns the world moonlit while you are in Ghost Wolf | `/sight` |
+| **TotemCross** | Totems and whether they reach you, weapon imbue, Lightning Shield charges, Stormstrike cooldown, Maelstrom Weapon, Lightning Shield firing, Windfury procs, Ghost Wolf | `/tc` |
+| **CastRing** | A radial cast bar with an elemental symbol and cast effects, plus a half-ring swing timer | `/cr` |
 
 ## Install
 
@@ -35,6 +35,7 @@ The textures are generated with Node, from the repo root:
 node tools/make_textures.js         # SpiritSight
 node tools/make_totem_textures.js   # TotemCross
 node tools/make_cast_textures.js    # CastRing
+node tools/make_cast_sounds.js      # CastRing sounds (npm install in tools/ first)
 ```
 
 The tests run each addon against a stand-in for the game's API. They do not

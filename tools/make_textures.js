@@ -1,5 +1,6 @@
 // Generates the SpiritSight overlay textures. Run: node tools/make_textures.js
 // Both are white with a shaped alpha channel; the addon colors them in game.
+// veil.tga is the moonlight and shade.tga the dark corners.
 const fs = require("fs");
 const path = require("path");
 
@@ -15,17 +16,16 @@ const smoothstep = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 
-// Alpha 0 inside the oval, feathering to 1 outside it.
+// Alpha 0.3 inside the oval, so the moonlight still touches the middle,
+// feathering to 1 outside it.
 function veil(u, v) {
   const d = Math.hypot((u - 0.5) / 0.12, (v - CENTRE_Y) / 0.19);
-  return smoothstep(0.7, 2.2, d);
+  return 0.3 + 0.7 * smoothstep(0.7, 2.2, d);
 }
 
-// Alpha 0 across the middle, rising toward the screen border.
-function edge(u, v) {
-  const x = Math.abs(u - 0.5) * 2;
-  const y = Math.abs(v - 0.5) * 2;
-  return smoothstep(0.7, 1.25, Math.pow(x ** 4 + y ** 4, 0.25));
+// Alpha 0 across the middle, rising into the screen corners.
+function shade(u, v) {
+  return smoothstep(0.25, 1, Math.hypot((u - 0.5) * 1.7, (v - 0.5) * 1.7));
 }
 
 // Uncompressed 32-bit TGA, bottom-left origin.
@@ -50,4 +50,4 @@ function writeTga(name, alphaAt) {
 
 fs.mkdirSync(OUT, { recursive: true });
 writeTga("veil.tga", veil);
-writeTga("edge.tga", edge);
+writeTga("shade.tga", shade);

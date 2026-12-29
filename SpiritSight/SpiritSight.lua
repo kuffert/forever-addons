@@ -1,4 +1,4 @@
--- SpiritSight: mutes the world around you while you are in Ghost Wolf.
+-- SpiritSight: turns the world moonlit while you are in Ghost Wolf.
 -- Addons cannot post-process the game image, so this layers see-through
 -- textures over it and leaves a soft clear oval where the wolf stands.
 
@@ -38,31 +38,29 @@ local function newLayer(file, subLevel, r, g, b, blend)
     return tex
 end
 
-local veil = newLayer("veil.tga", 1, 0.45, 0.46, 0.48, "BLEND") -- grey: drains color
-local tint = newLayer("veil.tga", 2, 0.08, 0.16, 0.30, "BLEND") -- cool spirit shade
-local edge = newLayer("edge.tga", 3, 0.30, 0.65, 1.00, "ADD")   -- glowing border
+-- A deep blue laid over the world reads as moonlight. BLEND rather than MOD
+-- (multiply), so that it can fade in and out.
+local veil = newLayer("veil.tga", 1, 0.00, 0.13, 0.32, "BLEND")
+local shade = newLayer("shade.tga", 2, 0, 0, 0, "BLEND") -- dark corners
 
 -- Sampling a wider or narrower part of the texture resizes the clear oval
 -- while keeping its centre in place.
 local function applyClear()
     if db.clear <= 0 then
         veil:SetTexCoord(0, 0.01, 0, 0.01) -- an opaque corner: no oval
-        tint:SetTexCoord(0, 0.01, 0, 0.01)
         return
     end
     local k = 50 / db.clear
     local left, right = 0.5 - 0.5 * k, 0.5 + 0.5 * k
     local top, bottom = CENTRE_Y - CENTRE_Y * k, CENTRE_Y + (1 - CENTRE_Y) * k
     veil:SetTexCoord(left, right, top, bottom)
-    tint:SetTexCoord(left, right, top, bottom)
 end
 
 local function render()
     local eased = progress * progress * (3 - 2 * progress)
     local strength = db.strength / 100
-    veil:SetAlpha(eased * strength * 0.60)
-    tint:SetAlpha(eased * strength * 0.30)
-    edge:SetAlpha(eased * strength * 0.40)
+    veil:SetAlpha(eased * strength * 0.80)
+    shade:SetAlpha(eased * strength * 0.75)
     overlay:SetShown(progress > 0)
 end
 

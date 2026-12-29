@@ -23,7 +23,7 @@ function writeTga(name, inside, SIZE_ = SIZE, out = OUT) {
         for (let sx = 0; sx < SAMPLES; sx++) {
           const x = ((col + (sx + 0.5) / SAMPLES) / size) * 2 - 1;
           const y = ((row + (sy + 0.5) / SAMPLES) / size) * 2 - 1; // up is positive
-          if (inside(Math.hypot(x, y), y, x)) hits++;
+          hits += Number(inside(Math.hypot(x, y), y, x)); // or a fraction
         }
       }
       pixels[(row * size + col) * 4 + 3] = Math.round((hits / (SAMPLES * SAMPLES)) * 255);
@@ -107,6 +107,25 @@ writeTga("wolf.tga", (r, y, x) => head(x, y) && !eye(Math.abs(x), y) && !nose(x,
 
 // Thin outline for the totem and imbue circles.
 writeTga("halo.tga", (r) => r <= 0.94 && r >= 0.8);
+
+// Stormstrike. A thin ring for the cooldown sweep and the lit ring, a short
+// piece of it for the glints, a soft band around it, a wider thin ring for the
+// shockwaves, one round the circles, and a glow.
+writeTga("sweep.tga", (r) => r >= 0.86 && r <= 0.97, 128);
+writeTga("glint.tga", (r, y, x) => r >= 0.86 && r <= 0.97 && Math.abs(Math.atan2(x, y)) <= 0.22, 128);
+writeTga("bloom.tga", (r) => Math.max(0, 1 - Math.abs(r - 0.86) / 0.13));
+writeTga("wave.tga", (r) => r >= 0.9 && r <= 0.97, 128);
+writeTga("rim.tga", (r) => r >= 0.87 && r <= 0.97);
+writeTga("glow.tga", (r) => Math.max(0, 1 - r) ** 2);
+
+// One hammer in three layers, head at the centre so it swings about its head,
+// haft hanging below. The picture spans 36 units either side of the centre.
+const bar = (ax, ay, bx, by, width) => stroke([[ax / 36, ay / 36], [bx / 36, by / 36]], width / 2 / 36);
+const haft = bar(0, 0, 0, -32, 4), hammerHead = bar(-11, 0, 11, 0, 12);
+const haftEdge = bar(0, 0, 0, -32, 7), headEdge = bar(-11, 0, 11, 0, 15);
+writeTga("hammeredge.tga", (r, y, x) => haftEdge(x, y) || headEdge(x, y), 128);
+writeTga("hammerhaft.tga", (r, y, x) => haft(x, y) && !headEdge(x, y), 128);
+writeTga("hammerhead.tga", (r, y, x) => hammerHead(x, y), 128);
 
 // Shared with make_cast_textures.js.
 module.exports = { polygon, stroke, writeTga, flame, rock, drop, bolt, gusts, flake, head, eye, nose };
