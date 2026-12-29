@@ -1,2 +1,6 @@
 node_modules/
 tests/out/
+
+# Notes for coding agents, kept local
+CLAUDE.md
+.claude/
