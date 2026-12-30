@@ -184,7 +184,7 @@ local function makeSounds(row, spec, y)
                 watched = row
                 watch()
             end
-            ns.specials.playSound(spec)
+            ns.specials.audition(spec)
         end)
         button.id = id
         line.buttons[#line.buttons + 1] = button
@@ -216,7 +216,7 @@ local function makeRow(group, y)
             markRows()
             watched = row
             watch()
-            ns.specials.playSound(ns.specials.chosen(group.name))
+            ns.specials.audition(ns.specials.chosen(group.name))
         end)
         button.id = id
         row.buttons[#row.buttons + 1] = button
@@ -229,7 +229,7 @@ local function makeRow(group, y)
     makeButton("Play", WIDTH - 72, y, 52, function()
         watched = row
         watch()
-        ns.specials.playSound(ns.specials.chosen(group.name))
+        ns.specials.audition(ns.specials.chosen(group.name))
     end)
     rows[#rows + 1] = row
     y = y - 30
@@ -367,6 +367,7 @@ local function build()
     for _, spec in ipairs(SOUND) do makeCheck(spec, 0, -114) end
     local below = -146
     for _, group in ipairs(ns.specials.groups()) do below = makeRow(group, below) end
+    y = math.min(y, below) -- the window has to hold the longest page
     choose(1)
 
     local reset = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")

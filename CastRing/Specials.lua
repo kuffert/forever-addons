@@ -5,12 +5,13 @@
 local ADDON_NAME, ns = ...
 local MEDIA = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Media\\"
 
-local MAX_SPRITES = 200
+local MAX_SPRITES = 400
 
 local module = { list = {}, drawn = {} }
 ns.specials = module
 
 local active               -- the special dressing the cast on screen
+local humming, sample      -- handles of a cast's sound and of one being auditioned
 local pool, used = {}, 0
 
 local layer = CreateFrame("Frame", nil, ns.ring)
@@ -160,6 +161,16 @@ function module.find(name, spellID)
     end
 end
 
+-- Stops a sound that is still playing, with a short fade.
+local function silence(handle)
+    if handle and StopSound then StopSound(handle, 300) end
+end
+
+local function play(file)
+    local _, handle = PlaySoundFile(MEDIA .. file, "SFX")
+    return handle
+end
+
 -- A special may list sounds = { { id, name, file }, ... }, one of which plays
 -- as its cast lands. The first is used until the player picks another, or "off".
 function module.sound(spec)
@@ -179,7 +190,19 @@ end
 -- On the sound effects channel, so the game's slider sets the volume.
 function module.playSound(spec)
     local sound = ns.db.specialSounds and spec and module.sound(spec)
-    if sound then PlaySoundFile(MEDIA .. sound.file, "SFX") end
+    if sound then play(sound.file) end
+end
+
+-- For the settings window: the sound as the cast would play it, one at a time.
+function module.audition(spec)
+    module.hush()
+    local sound = ns.db.specialSounds and spec and module.sound(spec)
+    if sound then sample = play(sound.cast or sound.file) end
+end
+
+function module.hush()
+    silence(sample)
+    sample = nil
 end
 
 -- Sample casts for the settings window.
@@ -204,6 +227,8 @@ local function call(hook, ...)
         spec.broken = true
         active = nil
         wipeSprites()
+        silence(humming)
+        ns.bare(false)
         ns.say("special '" .. spec.id .. "' failed and is off until /reload: " .. tostring(problem))
     end
 end
@@ -213,7 +238,13 @@ function module.lasts()
     return active and active.lasts
 end
 
--- Whether the standard version of a part ("motes", "comet" or "burst") is stood down.
+-- How long an interrupted cast takes to leave, if the special has a look for it.
+function module.breaks()
+    return active and active.broke and active.breaks
+end
+
+-- Whether the standard version of a part ("ring", "motes", "comet" or "burst")
+-- is stood down.
 function module.replaces(part)
     return active ~= nil and active.replaces ~= nil and active.replaces[part] == true
 end
@@ -224,6 +255,8 @@ function module.clear()
 end
 
 function module.choose(spec)
+    silence(humming) -- a new cast cuts off the last one's sound
+    humming = nil
     module.clear()
     active = spec
 end
@@ -234,11 +267,14 @@ local function measure(channel)
     ctx.channel = channel and true or false
 end
 
-function module.begin(channel)
+-- silent holds back the sound that plays through a cast.
+function module.begin(channel, silent)
     if not active then return end
     measure(channel)
     ctx.state = {}
     call("begin")
+    local sound = not silent and active and ns.db.specialSounds and module.sound(active)
+    if sound and sound.cast then humming = play(sound.cast) end
 end
 
 -- progress is the share of the cast's time gone, arc the share of the ring drawn.
@@ -254,11 +290,24 @@ function module.finish(kind, silent)
     if not active then return end
     wipeSprites()
     call("finish", kind)
-    if kind ~= "done" then
-        active = nil
-    elseif not silent and ns.db.finishFlash then
-        module.playSound(active)
+    if kind == "done" then
+        humming = nil -- left to ring out
+        if not silent and ns.db.finishFlash then module.playSound(active) end
+        return
     end
+    silence(humming)
+    humming = nil
+    if not (kind == "interrupted" and ns.db.interruptFlash and module.breaks()) then
+        wipeSprites()
+        active = nil
+    end
+end
+
+-- t runs from 0 to 1 while an interrupted cast leaves.
+function module.broke(t, elapsed)
+    if not active then return end
+    wipeSprites()
+    call("broke", t, elapsed)
 end
 
 -- t runs from 0 to 1 while a landed cast fades.

@@ -27,9 +27,10 @@ rest of CastRing knows nothing about any particular one.
 | `variant` | Required with `group`: this variant's name. |
 | `class` | Class token such as `"SHAMAN"`. Omit for all classes. |
 | `preview` | `{ "Spell Name", seconds }`, or `{ "Spell Name", instant = true }`, shown in the settings window. |
-| `replaces` | `{ motes = true, comet = true, burst = true }`: standard parts to leave out. |
+| `replaces` | `{ ring = true, motes = true, comet = true, burst = true }`: standard parts to leave out. `ring` takes the ring, middle and glow with it. |
 | `lasts` | Seconds a landed cast takes to fade, in place of 0.35. |
-| `sounds` | `{ { id, name, file }, ... }`, MP3s in `Media/`. One plays as the cast lands; the first is the default. Listed with an Off button under the spell's row on the Specials page, so it needs a `group`. Room for three. |
+| `breaks` | Seconds an interrupted cast takes to leave, with a `broke` hook. |
+| `sounds` | `{ { id, name, file, cast }, ... }`, MP3s in `Media/`. `cast` is optional: it plays from the start of a cast and is cut off if the cast does not land. `file` plays as the cast lands; the first is the default. Listed with an Off button under the spell's row on the Specials page, so it needs a `group`. Room for three. |
 | `look` | `{ color = rgb, core = rgb, symbol = "bolt.tga" }` in place of the spell's usual dress. No `symbol` gives a bare orb. |
 
 At least one of `spells`, `pattern`, `ids` is required. The first registered
@@ -54,6 +55,7 @@ All optional. Colors are `{ r, g, b }` from 0 to 1.
 | `update(ctx, progress, elapsed)` | Every frame. `progress` is time gone, 0 to 1. |
 | `finish(ctx, kind)` | `"done"`, `"interrupted"` or `"quiet"`. |
 | `outro(ctx, t, elapsed)` | While a landed cast fades, `t` 0 to 1. |
+| `broke(ctx, t, elapsed)` | While an interrupted cast leaves, `t` 0 to 1. Needs `breaks`; not run with the interrupt flash off. |
 
 An instant spell gets `begin`, `finish("done")` and `outro`, with no `update`.
 A channel's `progress` still runs 0 to 1; `ctx.channel` is true.

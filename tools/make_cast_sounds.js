@@ -101,6 +101,23 @@ function crackle(out, at, length, gain, rate, env) {
     });
 }
 
+// A plucked string: a burst of noise going round a delay line, losing its top
+// end each time round (Karplus and Strong).
+function pluck(out, at, note, length, gain) {
+    const period = Math.round(RATE / (440 * 2 ** ((note - 69) / 12)));
+    const line = Array.from({ length: period }, noise);
+    for (let k = 0; k < 2; k++) { // a soft finger, not a pick
+        for (let i = 0; i < period; i++) line[i] = (line[i] + line[(i + 1) % period]) / 2;
+    }
+    let at_ = 0;
+    add(out, at, length, gain, (t) => {
+        const y = line[at_], next = (at_ + 1) % period;
+        line[at_] = 0.997 * (y + line[next]) / 2;
+        at_ = next;
+        return y * Math.min(1, t / 0.004) * Math.exp(-t / (length * 0.45));
+    });
+}
+
 // The sounds ------------------------------------------------------------------
 
 const MEET = 0.13 - LAG; // Hammer and Anvil's orbs collide (HIT * LASTS)
@@ -173,6 +190,29 @@ const SOUNDS = {
         ring(out, 0.07, 294, BELL, 0.24, 0.05);
         crackle(out, 0.1, 1.0, 0.12, 120, hit(0.05, 0.4));
     }, 0.55],
+    // Hearthstrings: ten seconds of harp over a growing fire. A string is struck
+    // as each note lands (Hearthstrings.lua), then they strum up to the finish.
+    hearthsong_cast: [11.2, (out) => {
+        const roar = (t) => Math.min(1, t / 6) * Math.min(1, (10.6 - t) / 0.6) * (0.75 + 0.25 * Math.sin(t * 9) * Math.sin(t * 2.3));
+        hiss(out, 0, 10.6, 0.9, "low", 260, 0.7, roar);
+        crackle(out, 0.3, 9.8, 0.14, (t) => 6 + 5 * t, (t) => Math.min(1, t / 3));
+        const tune = [62, 66, 69, 71, 69, 66, 67, 71, 74, 73, 69, 71, 67, 64, 66, 69, 74, 76, 73];
+        tune.forEach((n, i) => pluck(out, 0.4 + i * 0.48 - LAG, n - 12, 0.9, 0.16));
+        for (let i = 0; i < 10; i++) {
+            const at = 0.95 + i * 0.92 - LAG, root = tune[(i * 2) % tune.length] - 12;
+            [0, 7, 12].forEach((step, k) => pluck(out, at + k * 0.05, root + step - 12, 1.8, 0.3 - k * 0.06));
+            crackle(out, at, 0.12, 0.3, 500, hit(0.001, 0.04));
+        }
+        [50, 57, 62, 66, 69, 74, 78, 81].forEach((n, i) => pluck(out, 8.95 + i * 0.12, n - 12, 1.8, 0.2));
+    }, 0.7],
+    // The fire flaring up and a low, full chord.
+    hearthsong_home: [2.2, (out) => {
+        hiss(out, 0, 1.2, 2.2, "low", (t) => 180 + 700 * Math.exp(-t / 0.25), 0.8, hit(0.05, 0.3));
+        add(out, 0, 0.7, 0.8, ((osc, env) => (t) => osc(t) * env(t))(
+            tone((t) => 42 + 60 * Math.exp(-t / 0.07)), hit(0.006, 0.2)));
+        [38, 50, 57, 62, 66, 69].forEach((n, i) => pluck(out, 0.02 + i * 0.035, n, 2.1, 0.3 - i * 0.025));
+        crackle(out, 0, 0.9, 0.25, (t) => 200 - 180 * t, hit(0.01, 0.35));
+    }, 0.75],
 };
 
 // Writing them out ------------------------------------------------------------
@@ -226,13 +266,14 @@ function wav(pcm) {
 function picture(all) {
     let jpeg;
     try { jpeg = require("../tests/node_modules/jpeg-js"); } catch { return; }
-    const width = 900, row = 90, span = 1.3 * RATE;
+    const width = 900, row = 90;
     const data = Buffer.alloc(width * row * all.length * 4, 20);
     const put = (x, y, r, g, b) => {
         const i = (y * width + x) * 4;
         data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = 255;
     };
     all.forEach(([, pcm], n) => {
+        const span = Math.max(1.3 * RATE, pcm.length); // a long sound is squeezed to fit
         for (let x = 0; x < width; x++) {
             const from = Math.floor(x / width * span), to = Math.floor((x + 1) / width * span);
             let top = 0;

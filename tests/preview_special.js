@@ -10,10 +10,12 @@ const addon = require("./cr_load");
 const spell = process.argv[2] || "Call of the Elements";
 const variant = process.argv[3];
 const M = "../CastRing/Media/";
-const load = n => { const b = fs.readFileSync(M + n); return { s: b.readUInt16LE(12), p: b.subarray(18) }; };
+const textures = {};
+const load = n => textures[n] || (textures[n] = (b => ({ s: b.readUInt16LE(12), p: b.subarray(18) }))(fs.readFileSync(M + n)));
 
 // Seconds into a 3 second cast; past 3 it is landing.
-const STILLS = [0.36, 0.9, 1.65, 2.25, 2.7, 2.91, 3.04, 3.18, 3.42], CELL = 600, W = CELL * 3, H = CELL * 3, ZOOM = 1;
+const CAST_STILLS = [0.36, 0.9, 1.65, 2.25, 2.7, 2.91], LAND_STILLS = [0.04, 0.18, 0.42];
+const CELL = 600, W = CELL * 3, H = CELL * 3, ZOOM = +(process.env.ZOOM || 1);
 const o = Buffer.alloc(W * H * 4, 255);
 for (let i = 0; i < W * H; i++) { o[i * 4] = 60; o[i * 4 + 1] = 72; o[i * 4 + 2] = 52; }
 
@@ -40,11 +42,16 @@ if (variant) run(`for _, s in ipairs(NS.specials.list) do
 end`);
 const lasts = +run(`local s = NS.specials.find(${JSON.stringify(spell)}) return tostring(s.lasts or 0.35)`);
 const instant = run(`local s = NS.specials.find(${JSON.stringify(spell)}) return tostring(s.preview.instant)`) === "true";
+// A special with a long preview cast is shown over its whole length.
+const long = instant ? 3 : +run(`return tostring(NS.specials.find(${JSON.stringify(spell)}).preview[2])`);
+const seconds = long > 5 ? long : 3;
+const STILLS = [...CAST_STILLS.map(at => at / 3 * seconds), ...LAND_STILLS.map(at => seconds + at)];
+const bare = run(`local s = NS.specials.find(${JSON.stringify(spell)}) return tostring(s.replaces and s.replaces.ring)`) === "true";
 const MOMENTS = [0.03, 0.12, 0.18, 0.25, 0.34, 0.46, 0.62, 0.77, 0.9].map(f => f * lasts);
 const symbol = run(`local s = NS.specials.find(${JSON.stringify(spell)}) return s.look and s.look.symbol or ""`);
 (instant ? MOMENTS : STILLS).forEach((at, n) => {
   // A fresh cast run frame by frame up to the moment wanted.
-  run(`math.randomseed(7); NS.try(${JSON.stringify(spell)}${instant ? "" : ", 3"}); tick(${at.toFixed(2)})`);
+  run(`math.randomseed(7); NS.try(${JSON.stringify(spell)}${instant ? "" : ", " + seconds}); tick(${at.toFixed(2)})`);
   const state = run(`
     local out = { NS.arc, NS.db.size, NS.center:GetWidth(), NS.shownColor[1], NS.shownColor[2], NS.shownColor[3],
       NS.shownCore[1], NS.shownCore[2], NS.shownCore[3], NS.anchor.alpha or 1 }
@@ -53,6 +60,7 @@ const symbol = run(`local s = NS.specials.find(${JSON.stringify(spell)}) return 
     return table.concat(parts, "\\n")`).split("\n");
   const [arc, size, inner, r, g, b, cr, cg, cb, fade] = state[0].split(" ").map(Number);
   const cx = CELL * (n % 3) + CELL / 2, cy = CELL * (n / 3 | 0) + CELL / 2, S = size * ZOOM;
+  if (!bare) {
   draw("ring14.tga", cx, cy, S, [0, 0, 0], .35, Math.PI, false, -1);
   draw("ring14.tga", cx, cy, S, [0, 0, 0], .35, 0, false, 1);
   draw("ring14.tga", cx, cy, S, [r, g, b], 1, Math.min(arc * 2 * Math.PI, Math.PI), false, -1);
@@ -60,6 +68,7 @@ const symbol = run(`local s = NS.specials.find(${JSON.stringify(spell)}) return 
   const bright = .4 + .6 * arc;
   draw("disc.tga", cx, cy, inner * (.9 + .1 * arc) * ZOOM, [cr * bright, cg * bright, cb * bright], 1, 0, false);
   if (symbol) draw(symbol, cx, cy, inner * (.9 + .1 * arc) * ZOOM, [.06, .06, .08], fade, 0, false);
+  }
   for (const line of state.slice(1)) {
     const [file, ...v] = line.split(" ");
     const [x, y, sz, sr, sg, sb, al, rot] = v.map(Number);

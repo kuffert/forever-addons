@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: CastRing
 ## Notes: A radial cast bar with an elemental symbol in the middle.
-## Version: 0.18.0
+## Version: 0.19.0
 ## SavedVariables: CastRingDB
 
 Themes.lua
@@ -25,4 +25,5 @@ Specials\FaultLine.lua
 Specials\FlashFreeze.lua
 Specials\FlashBurn.lua
 Specials\FaradayCage.lua
+Specials\Hearthstrings.lua
 Options.lua

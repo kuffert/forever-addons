@@ -37,7 +37,7 @@ CastRingDB.y=123; NS.moved(); check(CastRingDB.y==123,"drag updates the position
 for k,v in pairs(NS.DEFAULTS) do CastRingDB[k]=v end NS.applySettings()
 local function shown(file) local n=0 for _,t in ipairs(TEX) do if t.shown and t.file and t.file:match(file.."$") then n=n+1 end end return n end
 local burst for _,f in ipairs(FRAMES) do if f.scripts.OnUpdate and not f.scripts.OnEvent then burst=f end end
-CastRingDB.variants={["Lightning Shield"]="off"}
+CastRingDB.variants={["Lightning Shield"]="off",Hearthstone="off"}
 begin("Lightning Shield",2); tick(1)
 check(shown("spark.tga")>=9+6-1 and shown("glow.tga")==1,"comet, motes and glow during a cast")
 W.cast=nil; fire("UNIT_SPELLCAST_SUCCEEDED","player"); check(burst.shown and shown("zap.tga")==12,"lightning burst on success")
@@ -259,7 +259,7 @@ tick(2); SOUNDS={}
 local function last() local s=SOUNDS[#SOUNDS] return s and s[1]:match("([%w_]+)%.mp3$") end
 NS.instant("Stormstrike"); check(last()=="stormstrike_anvil" and SOUNDS[1][2]=="SFX","Stormstrike plays its first sound on the effects channel"); tick(1.5)
 for _,spec in ipairs(NS.specials.list) do for _,sound in ipairs(spec.sounds or {}) do
-  NS.specials.pickSound(spec.id,sound.id); CastRingDB.variants={[spec.group]=spec.id}; SOUNDS={}; NS.instant("Stormstrike"); tick(1.5)
+  NS.specials.pickSound(spec.id,sound.id); CastRingDB.variants={[spec.group]=spec.id}; SOUNDS={}; NS.instant(spec.preview[1]); tick(1.5)
   check(#SOUNDS==1 and SOUNDS[1][1]:find(sound.file,1,true),"sound "..sound.file.." can be picked")
 end end
 CastRingDB.variants,CastRingDB.sounds=nil,nil
@@ -273,6 +273,40 @@ click(button("Charged Sigil")); check(last()=="stormbrand_sigil" and NS.specials
 click(button("Storm Brand")); check(last()=="stormbrand_sigil","a variant button plays its sound")
 click(button("Reset to defaults")); check(not CastRingDB.sounds,"reset restores the default sounds")
 NS.openOptions(); tick(2)
+
+-- Hearthstrings: its own ring, a sound through the cast, and a look when interrupted
+do
+  CastRingDB.variants,CastRingDB.sounds,CastRingDB.specials=nil,nil,true
+  for k,v in pairs(NS.DEFAULTS) do CastRingDB[k]=v end NS.applySettings()
+  local function drawn(file) local n=0 for _,s in ipairs(NS.specials.drawn) do if s[1]==file then n=n+1 end end return n end
+  local function hearth() begin("Hearthstone",10) end
+  local function interrupt() W.cast=nil; fire("UNIT_SPELLCAST_INTERRUPTED","player") end
+  SOUNDS,STOPPED={},{}
+  hearth(); check(#SOUNDS==1 and SOUNDS[1][1]:find("hearthsong_cast") and SOUNDS[1][2]=="SFX","Hearthstone's song starts with the cast")
+  local most=0 for i=1,190 do tick(0.05); most=math.max(most,#NS.specials.drawn) end
+  check(drawn("cord.tga")==3*56 and drawn("note1.tga")+drawn("note2.tga")==10,"three whole strings and ten notes")
+  check(drawn("tongue.tga")>20 and drawn("log.tga")==3 and most<400,"a fire, within the sprite limit ("..most..")")
+  W.cast=nil; fire("UNIT_SPELLCAST_SUCCEEDED","player"); tick(0.2)
+  check(#SOUNDS==2 and SOUNDS[2][1]:find("hearthsong_home") and #STOPPED==0,"landing adds its chord and lets the song ring out")
+  check(drawn("shock.tga")>=3,"the strings blow out as rings"); tick(1.5)
+  check(not NS.anchor.shown and #NS.specials.drawn==0,"and it all goes")
+  SOUNDS,STOPPED={},{}; hearth(); tick(5); interrupt()
+  check(#STOPPED==1 and STOPPED[1]==1,"an interrupt stops the song")
+  tick(0.6); check(NS.anchor.shown and drawn("cord.tga")>0,"the broken strings are still falling")
+  tick(1); check(not NS.anchor.shown and #NS.specials.drawn==0,"then gone")
+  CastRingDB.interruptFlash=false; hearth(); tick(2); interrupt(); tick(0.2); check(#NS.specials.drawn==0,"no broken look with the interrupt flash off")
+  CastRingDB.interruptFlash=true; tick(1)
+  SOUNDS,STOPPED={},{}; hearth(); tick(1); begin("Healing Wave",3); check(#STOPPED==1,"a new cast cuts the song off")
+  tick(4); W.cast=nil; fire("UNIT_SPELLCAST_STOP","player"); tick(1)
+  SOUNDS={}; CastRingDB.specialSounds=false; hearth(); tick(1); check(#SOUNDS==0,"silent with special sounds off"); interrupt(); tick(2)
+  CastRingDB.specialSounds=true; NS.openOptions(); if not NS.isPreviewing() then NS.openOptions() end
+  SOUNDS={}; NS.focusPreview({"Hearthstone",10}); tick(12); check(#SOUNDS==0,"the settings window's loop is silent")
+  local function find(label) for _,f in ipairs(FRAMES) do if f.kind=="Button" and f.text==label then return f end end end
+  SOUNDS,STOPPED={},{}; find("Harp").scripts.OnClick(find("Harp")); check(#SOUNDS==1 and SOUNDS[1][1]:find("hearthsong_cast"),"the sound button plays the whole song")
+  find("Harp").scripts.OnClick(find("Harp")); check(#STOPPED==1,"clicking again does not stack it")
+  NS.openOptions(); check(#STOPPED==2,"closing the window stops it"); tick(2)
+  NS.try("Healing Wave",2); tick(0.1); NS.finish("quiet"); tick(1)
+end
 
 -- one colour for the progress ring
 do

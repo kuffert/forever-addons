@@ -195,6 +195,13 @@ function ns.applySettings()
     if not (outro and outro.kind == "interrupted") then paintFill() end
 end
 
+-- Stands the standard ring and middle down, for a special that draws its own.
+function ns.bare(value)
+    left:SetShown(not value)
+    right:SetShown(not value)
+    center:SetShown(not value)
+end
+
 -- What the middle shows ------------------------------------------------------
 
 local function dress(name, spellID, texture)
@@ -203,6 +210,7 @@ local function dress(name, spellID, texture)
     local special = ns.specials.find(name, spellID)
     local look = special and special.look
     ns.specials.choose(special)
+    ns.bare(ns.specials.replaces("ring"))
     coreColor = look and look.core
     themed = look ~= nil or theme ~= nil
     if look then
@@ -250,14 +258,14 @@ local function present()
     anchor:Show()
 end
 
-function ns.begin(name, spellID, texture, start, stop, channel)
+function ns.begin(name, spellID, texture, start, stop, channel, silent)
     cast = { name = name, spellID = spellID, start = start, stop = stop, channel = channel }
     outro = nil
     dress(name, spellID, texture)
     present()
     local t = share(start, stop)
     setArc(channel and 1 - ns.ease(t) or ns.ease(t))
-    ns.specials.begin(channel)
+    ns.specials.begin(channel, silent)
     ns.fx.update(0, ns.arc, channel, t)
     ns.specials.update(0, t, ns.arc)
 end
@@ -269,7 +277,7 @@ function ns.instant(name, spellID, texture, silent)
     dress(name, spellID, texture)
     present()
     setArc(1)
-    ns.specials.begin(false)
+    ns.specials.begin(false, true)
     ns.specials.finish("done", silent)
     ns.fx.finish("done")
     if db.finishFlash then
@@ -290,7 +298,7 @@ function ns.finish(kind)
         length = ns.specials.lasts() or FINISH_TIME
         if not cast.channel then setArc(1) end
     elseif kind == "interrupted" and db.interruptFlash then
-        length = INTERRUPT_TIME
+        length = ns.specials.breaks() or INTERRUPT_TIME
         paintRing(1, 0.15, 0.1)
         label:SetText("Interrupted")
     else
@@ -322,6 +330,7 @@ local function playOutro(elapsed)
             c[3] + (1 - c[3]) * white)
     elseif outro.kind == "interrupted" then
         ring:SetPoint("CENTER", anchor, "CENTER", 6 * (1 - t) * math.sin(t * 38), 0)
+        ns.specials.broke(t, elapsed)
     end
 end
 
@@ -446,6 +455,7 @@ function ns.setPreview(value)
             for _, spell in ipairs(list) do samples[#samples + 1] = spell end
         end
     end
+    if not value then ns.specials.hush() end
     anchor:EnableMouse(value)
     ns.swing.setPreview(value)
     if not value and cast and cast.preview then ns.finish("quiet") end
@@ -478,7 +488,7 @@ local function nextPreview(elapsed)
         return
     end
     local now = GetTime()
-    ns.begin(spell[1], nil, spell.texture, now, now + spell[2], spell.channel)
+    ns.begin(spell[1], nil, spell.texture, now, now + spell[2], spell.channel, true)
     cast.preview, cast.quiet = true, true
     -- Some get interrupted; specials are left to play through.
     cast.cut = not focus and previewIndex % 4 == 0 and previewIndex <= #PREVIEW and 0.6 or nil

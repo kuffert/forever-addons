@@ -219,3 +219,40 @@ icon("blaze.tga", at(flame, 0, 0, 0.62), ...rays);
 
 // Faraday Cage (Lightning Shield): the same shield TotemCross wears.
 icon("stormshield.tga", stormshield);
+
+// Hearthstrings: a harp icon, two kinds of note, a harp string, a flame tongue
+// and a log with the cracks its embers show through.
+const oval = (cx, cy, rx, ry, lean) => (x, y) => {
+  const u = (x - cx) * Math.cos(lean) + (y - cy) * Math.sin(lean), v = (y - cy) * Math.cos(lean) - (x - cx) * Math.sin(lean);
+  return (u / rx) ** 2 + (v / ry) ** 2 <= 1;
+};
+icon("harp.tga",
+  stroke([[-0.45, -0.68], [-0.45, 0.62]], 0.09),
+  stroke([[-0.45, 0.62], [-0.14, 0.76], [0.14, 0.5], [0.46, 0.52], [0.6, 0.68]], 0.09),
+  stroke([[0.6, 0.68], [0.44, 0.02], [-0.02, -0.52], [-0.45, -0.68]], 0.09),
+  stroke([[-0.18, -0.5], [-0.18, 0.62]], 0.035), stroke([[0.08, -0.34], [0.08, 0.46]], 0.035),
+  stroke([[0.32, -0.02], [0.32, 0.46]], 0.035));
+icon("note1.tga", oval(-0.2, -0.46, 0.27, 0.19, 0.45), stroke([[0.02, -0.4], [0.02, 0.62]], 0.065),
+  stroke([[0.02, 0.62], [0.32, 0.36], [0.38, 0.14], [0.3, -0.04]], 0.075));
+icon("note2.tga", oval(-0.45, -0.46, 0.23, 0.17, 0.45), oval(0.32, -0.34, 0.23, 0.17, 0.45),
+  stroke([[-0.26, -0.42], [-0.26, 0.44]], 0.06), stroke([[0.51, -0.3], [0.51, 0.56]], 0.06),
+  polygon([[-0.32, 0.54], [0.57, 0.66], [0.57, 0.4], [-0.32, 0.28]]));
+// The ends fade over the same stretch, so neighbouring pieces join seamlessly.
+writeSoft("cord.tga", 64, (r, x, y) => (Math.exp(-((x / 0.14) ** 2)) + 0.35 * Math.exp(-((x / 0.36) ** 2)))
+  * Math.min(1, Math.max(0, (0.88 - Math.abs(y)) / 0.16)));
+// Round at the foot, curling to a point.
+writeSoft("tongue.tga", 128, (r, x, y) => {
+  const up = (y + 0.8) / 1.65;
+  if (up <= 0 || up >= 1) return 0;
+  const half = 0.44 * Math.sin(Math.PI * Math.min(1, up * 0.62 + 0.08)) * (1 - up ** 1.6);
+  const off = Math.abs(x - 0.14 * Math.sin(up * 4.2) * up) / half;
+  return (1 - off ** 4) * Math.min(1, up / 0.18) * (1 - 0.35 * up);
+});
+const trunk = (x, y) => Math.hypot(Math.max(0, Math.abs(x) - 0.68), y) <= 0.17;
+icon("log.tga", trunk, stroke([[0.3, 0.1], [0.42, 0.3]], 0.07), stroke([[-0.4, -0.1], [-0.52, -0.27]], 0.06));
+icon("logember.tga",
+  stroke([[-0.6, 0.02], [-0.34, -0.06], [-0.18, 0.05], [0.06, -0.04]], 0.022),
+  stroke([[-0.18, 0.05], [-0.06, 0.12]], 0.018),
+  stroke([[0.16, 0.06], [0.34, -0.02], [0.5, 0.05], [0.62, -0.03]], 0.022),
+  stroke([[0.34, -0.02], [0.4, -0.12]], 0.018),
+  (x, y) => { const d = Math.hypot((x - 0.73) / 0.6, y); return d <= 0.13 && (d >= 0.095 || d <= 0.035); });

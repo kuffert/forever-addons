@@ -133,7 +133,7 @@ function fx.update(elapsed, arc, channel, progress)
     local radius = size / 2 * 0.98 - band / 2
 
     light(arc)
-    if db.charge and db.glow > 0 then
+    if db.charge and db.glow > 0 and not ns.specials.replaces("ring") then
         local pulse = 1 + 0.06 * math.sin(clock * (4 + 8 * arc))
         place(glow, anchor, 0, 0, size * (1.5 + 0.5 * arc) * pulse, db.glow / 100 * arc * arc)
     end

@@ -21,7 +21,8 @@ TEX={}; FONTS={}
 function CreateFrame(kind,name) local f=obj(kind); FRAMES[#FRAMES+1]=f; if name then _G[name]=f end return f end
 UIParent=obj(); PlayerCastingBarFrame=obj(); ERB_CastBarFrame=obj(); ERB_CastBarFrame.parent=UIParent
 function GetTime() return T end
-SOUNDS={}; function PlaySoundFile(file,channel) SOUNDS[#SOUNDS+1]={file,channel}; return true end
+SOUNDS={}; function PlaySoundFile(file,channel) SOUNDS[#SOUNDS+1]={file,channel}; return true, #SOUNDS end
+STOPPED={}; function StopSound(handle) STOPPED[#STOPPED+1]=handle end
 function UnitClass() return "Shaman","SHAMAN" end
 -- Helpers for scripts that drive the addon from outside the spec.
 local function driverFrame() for _,f in ipairs(FRAMES) do if f.scripts.OnEvent then return f end end end
