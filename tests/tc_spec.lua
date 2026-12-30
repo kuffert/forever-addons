@@ -120,22 +120,21 @@ local function mw(n) W.auras[408498]=n and {applications=n} or nil; fire("UNIT_A
 local function shows(n) return M.describe():find("addon shows "..n,1,true)~=nil end
 NAMES[403]="Lightning Bolt"
 W.combat=false
-check(M.step(false)==nil,"no stacks: nothing moves")
+check(M.showing()==0,"no stacks: nothing drawn")
 mw(1); tick(1); check(shows("1"),"one stack")
 for n=2,5 do mw(n); tick(.4) end; tick(1)
-local o=M.step(false)
-check(o.fire[1]<-10 and o.water[1]>10 and o.weapon[2]>5 and math.abs(o.earth[1])<6,"five stacks push the near circles hardest")
+check(M.showing()==5 and M.step(false)==nil,"five stacks wire the circles and move none")
 M.draw()
-cast(403); mw(nil); check(M.step(false)~=nil,"cast then buff gone: spend effect"); tick(1.2); check(M.step(false)==nil,"and it ends")
-mw(5); tick(1); mw(nil); cast(403); tick(.1); check(M.step(false).fire[1]<-10,"buff gone then cast: spend effect"); tick(1.2)
-mw(3); tick(1); mw(nil); tick(.5); check(M.step(false)==nil,"expiry shrinks away with no effect")
-mw(SEC); tick(.3); check(M.step(false)==nil and shows("nothing (hidden)"),"secret count never compared")
-mw(4); tick(1); W.combat=true; tick(.3); check(M.step(false)==nil,"hidden in combat: no stale cell")
+cast(403); mw(nil); tick(.3); check(M.showing()=="spend" and M.step(false).fire[1]<-3,"cast then buff gone: spend effect, circles thrown out"); tick(1.2); check(M.showing()==0 and M.step(false)==nil,"and it ends")
+mw(5); tick(1); mw(nil); cast(403); tick(.1); check(M.showing()=="spend","buff gone then cast: spend effect"); tick(1.2)
+mw(3); tick(1); mw(nil); tick(.1); check(M.showing()==3,"expiry fades"); tick(.5); check(M.showing()==0,"away with no effect")
+mw(SEC); tick(.3); check(M.showing()==0 and shows("nothing (hidden)"),"secret count never compared")
+mw(4); tick(1); W.combat=true; tick(.3); check(M.showing()==0,"hidden in combat: no stale wiring")
 local log=TotemCrossDB.maelstrom.log
 check(log[#log]:find("combat | stacks hidden | id 408498 secret",1,true)~=nil,"history says why it went")
 local size=#log; tick(1); check(#log==size,"history only grows on a change")
-W.combat=false; tick(1); check(M.step(false)~=nil,"back when readable")
-TotemCrossDB.maelstrom.enabled=false; tick(.1); check(M.step(false)==nil,"can be turned off")
+W.combat=false; tick(1); check(M.showing()==4,"back when readable")
+TotemCrossDB.maelstrom.enabled=false; tick(.1); check(M.showing()==0,"can be turned off")
 TotemCrossDB.maelstrom.enabled=true
 M.try(); tick(8); check(not M.busy(),"demonstration plays and ends")
 c("test"); tick(8); c("test"); check(true,"test mode with maelstrom")
@@ -187,17 +186,17 @@ W.combat=false; C_Secrets.ShouldSpellAuraBeSecret=secrecy; C_UnitAuras.GetAuraDa
 local mael=NS.maelstrom
 local function drawing() return mael.describe():find("display drawing",1,true)~=nil end
 TotemCrossDB.maelstrom.enabled=true; W.auras={}; tick(2)
-check(mael.describe():find("display ready",1,true)~=nil and mael.step(false)==nil,"built beforehand, idle at rest")
+check(mael.describe():find("display ready",1,true)~=nil and mael.showing()==0,"built beforehand, idle at rest")
 fire("PLAYER_REGEN_DISABLED"); check(drawing(),"a fight hands over at once")
 W.combat=true
 for _,f in ipairs(FRAMES) do rawset(f,"spotMoves",0); rawset(f,"SetPoint",function(s) s.spotMoves=s.spotMoves+1 end) end
 tick(1)
 local moved=0; for _,f in ipairs(FRAMES) do if f.spotMoves and f.spotMoves>=5 then moved=moved+1 end end
-check(moved>=15,"every spark of every layer orbits in a fight")
+check(moved>=15,"the pieces of every layer move in a fight")
 local function follows(n) return mael.describe():find("following "..n,1,true)~=nil end
 local function aura(what) fire("UNIT_AURA","player",{[what]={7}}) end
 local function proc(what) fire("PLAYER_SWING",3,0); aura(what); tick(1) end
-check(follows(0) and mael.step(false)==nil,"no stacks followed yet")
+check(follows(0) and mael.showing()==0,"no stacks followed yet")
 aura("addedAuras"); tick(1); check(follows(0),"a new buff without a swing is not a stack")
 proc("updatedAuraInstanceIDs"); check(follows(0),"nor a buff changing before the first stack")
 proc("addedAuras"); check(follows(1),"a new buff with a swing is the first")
@@ -205,22 +204,17 @@ aura("updatedAuraInstanceIDs"); tick(1); check(follows(1),"a buff changing witho
 aura("updatedAuraInstanceIDs"); cast(17364); tick(1); check(follows(2),"Stormstrike brings one, in either order")
 fire("PLAYER_SWING",3,0); fire("UNIT_AURA","player",{updatedAuraInstanceIDs=SEC}); tick(1); check(follows(3),"a hidden list counts as a change")
 for i=1,4 do proc("updatedAuraInstanceIDs") end
-check(follows(5) and mael.step(false).fire[1]<-10,"up to five, pushing the circles as at rest")
+check(follows(5) and mael.showing()==5,"up to five")
 aura("removedAuraInstanceIDs"); tick(1); check(follows(5),"another buff going changes nothing")
 cast(403); tick(.7); check(follows(5),"nor a cast that spends nothing")
-aura("removedAuraInstanceIDs"); cast(403); check(follows(0) and mael.step(false)~=nil,"a cast as they go spends them")
-tick(2); check(mael.step(false)==nil,"and the effect ends")
+aura("removedAuraInstanceIDs"); cast(403); check(follows(0) and (tick(.1) or true) and mael.showing()=="spend","a cast as they go spends them")
+tick(2); check(mael.showing()==0,"and the effect ends")
 proc("addedAuras"); tick(31); aura("removedAuraInstanceIDs"); tick(1); check(follows(0),"they run out")
 -- One of the owner's fights, as the client reported it: it ended on five.
 for _,e in ipairs{{.9,"addedAuras",true},{7.7,"updatedAuraInstanceIDs",true},{.4,"updatedAuraInstanceIDs",true},{6.3,"updatedAuraInstanceIDs",true},{1.9,"updatedAuraInstanceIDs",true},{1.4,"updatedAuraInstanceIDs",true},{3.1,"updatedAuraInstanceIDs"},{4,"updatedAuraInstanceIDs"},{4,"removedAuraInstanceIDs"}} do
   tick(e[1]); if e[3] then fire("PLAYER_SWING",3,0) end; aura(e[2])
 end
 check(follows(5),"a recorded fight is followed to its real count")
-NS.storm.locked="fire"; tick(.2); check(TotemCrossDB.maelstrom.fixed,"circles that cannot move are remembered")
-NS.storm.locked=nil
-W.combat=false; fire("PLAYER_REGEN_ENABLED"); tick(1); W.combat=true; fire("PLAYER_REGEN_DISABLED")
-check(mael.step(false).fire[1]<-10,"and then make room for five as a fight starts")
-TotemCrossDB.maelstrom.fixed=nil
 W.combat=false; fire("PLAYER_REGEN_ENABLED"); tick(1)
 check(not drawing() and mael.step(false)==nil,"and come back after it")
 -- a discharge in a fight

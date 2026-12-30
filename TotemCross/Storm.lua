@@ -541,6 +541,14 @@ local function place(w, dx, dy, size)
     w.cx, w.cy = w.x + dx, w.y + dy
 end
 
+-- Where a circle's middle is now, from the middle of the display.
+function storm.where(name)
+    for _, w in ipairs(widgets) do
+        if w.name == name then return w.cx or w.x, w.cy or w.y end
+    end
+    return 0, 0
+end
+
 local NOTHING = {}
 
 -- shove moves circles on top of the styles: name -> { x, y, size }, or nil.

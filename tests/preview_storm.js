@@ -158,7 +158,8 @@ function dump()
       local x, y = centre(o)
       local part = 1
       if o.kind == "Cooldown" then part = math.min(1, (T - o.start) / o.duration) end
-      out[#out + 1] = table.concat({ o.file:match("[^\\\\]+$"), x, y, width(o), r, g, b, alpha, o.rot, part }, " ")
+      -- Pieces parked far off lie outside their mask.
+      if not (o.mask and x > 1000) then out[#out + 1] = table.concat({ o.file:match("[^\\\\]+$"), x, y, width(o), r, g, b, alpha, o.rot, part }, " ") end
     end
   end
   return table.concat(out, "\\n")

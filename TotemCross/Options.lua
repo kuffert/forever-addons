@@ -91,7 +91,7 @@ local function build()
     button("Play ready", 20, -194, 108, function() ns.storm.try("ready") end)
     button("Play cast", 132, -194, 108, function() ns.storm.try("cast") end)
     button("Play both", 244, -194, 108, function() ns.storm.try("both") end)
-    check("enabled", "Show Maelstrom Weapon as a storm cell between Fire and Water", -228, ns.maelstromSettings)
+    check("enabled", "Show Maelstrom Weapon as lightning wiring your circles", -228, ns.maelstromSettings)
     button("Play Maelstrom", 20, -260, 132, function() ns.maelstrom.try() end)
     styles("style", "When Lightning Shield fires", ns.discharge.STYLES, -298,
         ns.dischargeSettings, ns.discharge.try)

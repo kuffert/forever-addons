@@ -4,7 +4,7 @@
 -- symbol alone means the game will not let an addon tell. The other two are your
 -- weapon imbue and your Lightning Shield with its charges; either turns red when
 -- it is missing. Stormstrike lives on the imbue circle; see
--- Storm.lua. Maelstrom Weapon grows between Fire and Water; see Maelstrom.lua.
+-- Storm.lua. Maelstrom Weapon wires the circles together; see Maelstrom.lua.
 
 local ADDON_NAME, ns = ...
 local MEDIA = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Media\\"
