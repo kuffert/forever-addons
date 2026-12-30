@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: MiniQ
+## Notes: White and blue quest progress messages and a compact quest list.
+## Version: 0.2.0
+## SavedVariables: MiniQDB
+
+MiniQ.lua
+Messages.lua
+Tracker.lua
+Options.lua
