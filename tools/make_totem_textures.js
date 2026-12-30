@@ -79,6 +79,14 @@ const bolt = polygon([[0.14, 0.66], [-0.34, -0.06], [-0.04, -0.06], [-0.18, -0.6
   [0.36, 0.12], [0.06, 0.12], [0.3, 0.66]]);
 writeTga("bolt.tga", (r, y, x) => bolt(x, y));
 
+// Lightning Shield's icon: a bolt inside the rim of a shield. CastRing's Faraday
+// Cage wears the same one.
+const shield = polygon([[0, 0.92], [0.76, 0.68], [0.72, 0], [0.46, -0.52], [0, -0.92],
+  [-0.46, -0.52], [-0.72, 0], [-0.76, 0.68]]);
+const stormshield = (x, y) =>
+  (shield(x, y) && !shield(x / 0.77, (y - 0.02) / 0.77)) || bolt(x / 0.62, (y - 0.04) / 0.62);
+writeTga("stormshield.tga", (r, y, x) => stormshield(x, y));
+
 // Shield charge arcs: one segment of an n-part ring, centred on the top.
 for (let n = 1; n <= 9; n++) {
   const half = Math.PI / n - (n > 1 ? 0.13 : 0); // leaves a gap between arcs
@@ -128,4 +136,5 @@ writeTga("hammerhaft.tga", (r, y, x) => haft(x, y) && !headEdge(x, y), 128);
 writeTga("hammerhead.tga", (r, y, x) => hammerHead(x, y), 128);
 
 // Shared with make_cast_textures.js.
-module.exports = { polygon, stroke, writeTga, flame, rock, drop, bolt, gusts, flake, head, eye, nose };
+module.exports = { polygon, stroke, writeTga, flame, rock, drop, bolt, gusts, flake, head, eye, nose,
+  stormshield };

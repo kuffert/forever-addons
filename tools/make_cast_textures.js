@@ -1,7 +1,8 @@
 // Generates the CastRing textures. Run: node tools/make_cast_textures.js
 const fs = require("fs");
 const path = require("path");
-const { writeTga, flame, rock, drop, bolt, gusts, flake, head, eye, nose } =
+const { writeTga, flame, rock, drop, bolt, gusts, flake, head, eye, nose,
+  stormshield } =
   require("./make_totem_textures.js");
 
 const OUT = path.join(__dirname, "..", "CastRing", "Media");
@@ -216,8 +217,5 @@ const rays = Array.from({ length: 8 }, (_, i) => {
 });
 icon("blaze.tga", at(flame, 0, 0, 0.62), ...rays);
 
-// Faraday Cage (Lightning Shield): a bolt inside the rim of a shield.
-const shield = polygon([[0, 0.92], [0.76, 0.68], [0.72, 0], [0.46, -0.52], [0, -0.92],
-  [-0.46, -0.52], [-0.72, 0], [-0.76, 0.68]]);
-const hollow = at(shield, 0, 0.02, 0.77);
-icon("stormshield.tga", (x, y) => shield(x, y) && !hollow(x, y), at(bolt, 0, 0.04, 0.62));
+// Faraday Cage (Lightning Shield): the same shield TotemCross wears.
+icon("stormshield.tga", stormshield);

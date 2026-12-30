@@ -10,7 +10,7 @@ local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8X8"
 
 local SPELL = "Stormstrike"
 local STORM, WHITE, DARK, BLACK = { 0.45, 0.85, 1 }, { 1, 1, 1 }, { 0.06, 0.06, 0.08 }, { 0, 0, 0 }
-local RING = 48              -- size of the ring round the weapon
+local RING = 36              -- size of the ring round the weapon
 local CAST_LOCK = 0.6        -- after a cast, the game may still call it ready
 local REAL_COOLDOWN = 2      -- shorter than this was only the global cooldown
 local CAST_LENGTH = 1.2      -- the longest cast effect
@@ -325,6 +325,11 @@ CAST.drums = {
 
 -- Setting up ------------------------------------------------------------------
 
+-- Rims sit the same small gap outside what they surround: a totem, the shield's
+-- arcs, or the dot of an empty slot, whose flash is small to match.
+local RIM, SHIELD_RIM, BARE_RIM = 29, 37, 13
+local FLASH, SHIELD_FLASH, BARE_FLASH = 24, 22, 9
+
 local ring = {}              -- the pieces round the weapon
 local sweep                  -- the game's cooldown swipe, drawn as our ring
 
@@ -332,8 +337,8 @@ local function overlay(w)
     local frame = CreateFrame("Frame", nil, w.frame)
     frame:SetAllPoints(w.frame)
     frame:SetFrameLevel(cross:GetFrameLevel() + 12)
-    local big = w.name == "weapon" or w.name == "shield"
-    w.flashSize, w.rimSize = big and 30 or 24, w.name == "shield" and 45 or 38
+    w.flashSize = w.name == "weapon" and 30 or w.name == "shield" and SHIELD_FLASH or FLASH
+    w.rimSize = w.name == "shield" and SHIELD_RIM or RIM
     w.glowTex = newTexture(frame, "glow.tga", STORM, "ARTWORK", 1)
     w.flashTex = newTexture(frame, "disc.tga", WHITE, "ARTWORK", 2)
     w.rimTex = newTexture(frame, "rim.tga", STORM, "ARTWORK", 3)
@@ -543,6 +548,11 @@ local NOTHING = {}
 function storm.update(testing, shove)
     if not cross then return end
     local ready, readyFor, castFor, demoSweep = view(testing)
+    storm.state = ready == nil and "absent" or ready and "ready" or "cooling"
+    -- Nothing of Stormstrike shows out of combat, except while being set up.
+    if not (InCombatLockdown() or demo or testing or ns.preview) then
+        ready, readyFor, castFor = nil, nil, nil
+    end
     for i = 1, used do lines[i]:Hide() end
     used = 0
     for i = 1, waveCount do waves[i]:Hide() end
@@ -580,15 +590,16 @@ function storm.update(testing, shove)
             size = size * (extra and extra[3] or 1)
             place(w, w.dirX * push + shakeX + (extra and extra[1] or 0),
                 w.dirY * push + (m.lift or 0) + shakeY + (extra and extra[2] or 0), size)
-            put(w.glowTex, w.frame, 0, 0, w.flashSize * 2.1, flash * 0.8)
-            put(w.flashTex, w.frame, 0, 0, w.flashSize, flash * 0.85)
-            put(w.rimTex, w.frame, 0, 0, w.rimSize, w.name == "weapon" and 0 or rim)
+            local empty = w.frame.state == "bare"
+            local flashSize = empty and BARE_FLASH or w.flashSize
+            put(w.glowTex, w.frame, 0, 0, flashSize * 2.1, flash * 0.8)
+            put(w.flashTex, w.frame, 0, 0, flashSize, flash * 0.85)
+            put(w.rimTex, w.frame, 0, 0, empty and BARE_RIM or w.rimSize, w.name == "weapon" and 0 or rim)
         end
         moved = (active or shove) and true or false
     end
     if readyStyle then readyStyle.draw(readyFor) end
     if castStyle then castStyle.draw(castFor) end
-    storm.state = ready == nil and "absent" or ready and "ready" or "cooling"
 end
 
 function storm.describe()

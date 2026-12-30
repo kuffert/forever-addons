@@ -1,22 +1,24 @@
 -- TotemCross: an upside-down pyramid of circles. Four are totems, one per
--- element: filled means the totem is up and reaching you, empty means it is not,
--- a colored symbol alone means it is up but the game will not let an addon tell
--- whether you are in range. The other two are your weapon imbue and your
--- Lightning Shield with its charges. Stormstrike lives on the imbue circle; see
+-- element: a small dot means no totem, filled means it is up and reaching you, a
+-- pulsing hollow ring means it is up and you are out of its reach, and a colored
+-- symbol alone means the game will not let an addon tell. The other two are your
+-- weapon imbue and your Lightning Shield with its charges; either turns red when
+-- it is missing. Stormstrike lives on the imbue circle; see
 -- Storm.lua. Maelstrom Weapon grows between Fire and Water; see Maelstrom.lua.
 
 local ADDON_NAME, ns = ...
 local MEDIA = "Interface\\AddOns\\" .. ADDON_NAME .. "\\Media\\"
 
 local DOT, RADIUS = 22, 40   -- totem fill size and radius of the half ring
-local BIG = 28               -- imbue and shield fill size
-local HALO, BIG_HALO = 31, 38 -- totem and imbue outlines, a gap outside the fill
-local ARC = 40               -- outer size of the shield's charge arcs
+local BIG = 28               -- imbue fill size
+local SHIELD = 20            -- Lightning Shield's disc
+local ARC = 29               -- outer size of the shield's charge arcs
 local MAX_CHARGES = 9
 -- The bottom point of the pyramid, one row under Fire and Water.
 local SHIELD_Y = RADIUS / 2 - 2 * RADIUS * math.sin(math.rad(60))
 local DARK = { 0.06, 0.06, 0.08 }
 local GREY = { 0.6, 0.6, 0.6 }
+local ALARM = { 1.00, 0.25, 0.20 } -- a missing imbue or shield
 local TICK = 0.1
 local FILL_TIME = 0.25       -- seconds for a circle to fill or empty
 local IDLE_ALPHA = 0.33      -- opacity of the whole display out of combat
@@ -53,7 +55,7 @@ end
 -- Frames ---------------------------------------------------------------------
 
 local cross = CreateFrame("Frame", "TotemCrossFrame", UIParent)
-cross:SetSize(2 * RADIUS + HALO, ARC - 2 * SHIELD_Y) -- reaches the bottom circle
+cross:SetSize(2 * RADIUS + DOT, ARC - 2 * SHIELD_Y) -- reaches the bottom circle
 cross:SetClampedToScreen(true)
 cross:SetMovable(true)
 cross:RegisterForDrag("LeftButton")
@@ -67,16 +69,24 @@ local function newTexture(parent, file, color, layer, sublevel)
     return tex
 end
 
--- The dim backing and the outline around a totem or imbue circle. Both reach
--- past the fill, which leaves a gap between the two.
-local function newHalo(parent, color, size)
-    local back = newTexture(parent, "disc.tga", { 0, 0, 0 }, "BACKGROUND")
-    back:SetAlpha(0.45)
-    for _, tex in ipairs({ back, newTexture(parent, "halo.tga", color, "BORDER") }) do
-        tex:ClearAllPoints()
-        tex:SetPoint("CENTER", parent, "CENTER")
-        tex:SetSize(size, size)
-    end
+-- A texture of its own size in the middle of a circle.
+local function centred(parent, file, color, layer, size, alpha)
+    local tex = newTexture(parent, file, color, layer)
+    tex:ClearAllPoints()
+    tex:SetPoint("CENTER", parent, "CENTER")
+    tex:SetSize(size, size)
+    tex:SetAlpha(alpha or 1)
+    return tex
+end
+
+local pulsing = {}           -- the hollow rings, which breathe
+local warners = {}           -- circles that stay bright while something is missing
+
+-- Out of combat the display is dimmed; a missing imbue or shield is not.
+local function setLoud(frame, loud)
+    if frame.loud == loud then return end
+    frame.loud = loud
+    frame:SetIgnoreParentAlpha(loud)
 end
 
 -- A texture that grows from the middle of its circle when it appears and
@@ -131,6 +141,10 @@ local function animate(elapsed)
         end
         cross:SetAlpha(shownAlpha)
     end
+    local pulse = 0.7 + 0.3 * math.sin(GetTime() * 6)
+    for _, tex in ipairs(pulsing) do tex:SetAlpha(pulse) end
+    local resting = not (InCombatLockdown() or editing or asWolf)
+    for _, frame in ipairs(warners) do setLoud(frame, resting and frame.missing) end
     for _, fill in ipairs(fills) do
         local target = fill.on and 1 or 0
         if fill.level ~= target then
@@ -152,19 +166,27 @@ for slot, info in ipairs(SLOTS) do
     local angle = math.rad(info.angle)
     dot:SetPoint("CENTER", cross, "CENTER",
         RADIUS * math.cos(angle), RADIUS * math.sin(angle) + RADIUS / 2)
-    newHalo(dot, info.color, HALO)
+    dot.back = centred(dot, "disc.tga", { 0, 0, 0 }, "BACKGROUND", DOT + 2.5, 0.5)
+    -- An empty slot: a dot in the element's color.
+    dot.pips = { centred(dot, "disc.tga", { 0, 0, 0 }, "BACKGROUND", DOT * 0.34, 0.5),
+        centred(dot, "disc.tga", info.color, "BORDER", DOT * 0.24, 0.55) }
+    dot.out = centred(dot, "ring.tga", info.color, "BORDER", DOT) -- out of range
+    pulsing[#pulsing + 1] = dot.out
     dot.full = newFill(dot, "disc.tga", info.color, 0)
     dot.mark = newFill(dot, info.symbol, DARK, 1)
     dot.half = newFill(dot, info.symbol, info.color, 0) -- range unknown
     dots[slot] = dot
 end
 
--- state is "full", "empty" or "half".
+-- state is "full", "empty" (out of range), "half" or "bare" (no totem).
 local function paint(slot, state)
     dots[slot].full.on = state == "full"
     dots[slot].mark.on = state == "full"
     dots[slot].half.on = state == "half"
     dots[slot].state = state
+    dots[slot].back:SetShown(state ~= "bare")
+    dots[slot].out:SetShown(state == "empty")
+    for _, pip in ipairs(dots[slot].pips) do pip:SetShown(state == "bare") end
 end
 
 -- Weapon imbue --------------------------------------------------------------
@@ -193,7 +215,11 @@ end
 local weapon = CreateFrame("Frame", nil, cross)
 weapon:SetSize(BIG, BIG)
 weapon:SetPoint("CENTER", cross, "CENTER", 0, RADIUS / 2)
-newHalo(weapon, GREY, BIG_HALO)
+centred(weapon, "disc.tga", { 0, 0, 0 }, "BACKGROUND", BIG + 2.5, 0.5)
+weapon.out = centred(weapon, "ring.tga", ALARM, "BORDER", BIG)
+weapon.missing, weapon.loud = false, false
+pulsing[#pulsing + 1] = weapon.out
+warners[#warners + 1] = weapon
 
 for _, imbue in pairs(IMBUES) do
     local element = SLOTS[imbue.slot]
@@ -249,6 +275,8 @@ local function paintImbue(key)
     end
     unknownFill.on = key == "unknown"
     weapon.state = key or "none"
+    weapon.missing = key == nil
+    weapon.out:SetShown(key == nil)
 end
 
 -- Lightning Shield -----------------------------------------------------------
@@ -257,14 +285,15 @@ local SHIELD_COLOR = { 0.66, 0.50, 1.00 }
 local shieldIds = { 324, 325, 905, 945, 8134, 10431, 10432 } -- Classic ranks
 
 local shield = CreateFrame("Frame", nil, cross)
-shield:SetSize(BIG, BIG)
+shield:SetSize(SHIELD, SHIELD)
 shield:SetPoint("CENTER", cross, "CENTER", 0, SHIELD_Y)
-newTexture(shield, "disc.tga", { 0, 0, 0 }, "BACKGROUND"):SetAlpha(0.45)
-newTexture(shield, "ring.tga", GREY, "BORDER")
-newTexture(shield, "bolt.tga", GREY, "ARTWORK", -1) -- shows while it is down
+newTexture(shield, "disc.tga", DARK, "BACKGROUND")
+shield.out = newTexture(shield, "ring.tga", ALARM, "BORDER") -- shows while it is down
+shield.icon = centred(shield, "stormshield.tga", SHIELD_COLOR, "ARTWORK", SHIELD * 0.85)
+shield.missing, shield.loud = false, false
+pulsing[#pulsing + 1] = shield.out
+warners[#warners + 1] = shield
 
-local shieldFill = newFill(shield, "disc.tga", SHIELD_COLOR, 0, BIG)
-local shieldMark = newFill(shield, "bolt.tga", DARK, 1, BIG)
 local arcs = {}
 for i = 1, MAX_CHARGES do
     arcs[i] = newFill(shield, "arc3.tga", SHIELD_COLOR, 0, ARC)
@@ -316,8 +345,9 @@ local function makeChargeDisplay(holder, i, count, include)
                 button:SetAllPoints(shield)
                 if button.SetMouseMotionEnabled then button:SetMouseMotionEnabled(false) end
                 if i == 1 then
-                    newTexture(button, "disc.tga", SHIELD_COLOR, "ARTWORK", 0)
-                    newTexture(button, "bolt.tga", DARK, "ARTWORK", 1)
+                    -- Opaque, to cover the red of a missing shield beneath.
+                    newTexture(button, "disc.tga", DARK, "ARTWORK", 0)
+                    centred(button, "stormshield.tga", SHIELD_COLOR, "OVERLAY", SHIELD * 0.85)
                 end
                 local bar = CreateFrame("StatusBar", nil, button)
                 bar:SetSize(ARC * count, ARC)
@@ -382,11 +412,15 @@ local function paintShield(charges)
     if isShaman then ensureShieldDisplay() end
     if shieldDisplay then shieldDisplay:SetAlpha(charges == nil and 1 or 0) end
     shield.state = charges or "hidden"
+    shield.missing = charges == 0
+    -- Hidden charges are drawn as missing, for the game's display to cover.
+    local bare = charges == 0 or (charges == nil and shieldDisplay ~= nil)
+    local tint = bare and ALARM or SHIELD_COLOR
+    shield.out:SetShown(bare)
+    shield.icon:SetVertexColor(tint[1], tint[2], tint[3])
     charges = charges or 0
     if charges > db.shieldMax then db.shieldMax = math.min(charges, MAX_CHARGES) end
     layoutArcs(db.shieldMax)
-    shieldFill.on = charges > 0
-    shieldMark.on = charges > 0
     for i, arc in ipairs(arcs) do arc.on = i <= charges end
 end
 
@@ -572,7 +606,7 @@ local function stateOf(slot, current)
     return byDistance(current)
 end
 
-local TEST_STATES = { "empty", "full", "half", "full" }
+local TEST_STATES = { "bare", "empty", "full", "half", "full" }
 local TEST_IMBUES = { "flametongue", "rockbiter", "frostbrand", "windfury", false }
 local TEST_CHARGES = { 3, 2, 1, 0 }
 
@@ -596,10 +630,10 @@ local function render()
         if current and now >= current.expires then
             active[slot], current = nil, nil
         end
-        local state, container = "empty", nil
+        local state, container = current and "empty" or "bare", nil
         if testing then
             -- Steps round the circles so the animation can be seen.
-            state = TEST_STATES[(slot + math.floor(now / 1.5)) % 4 + 1]
+            state = TEST_STATES[(slot + math.floor(now / 1.5)) % #TEST_STATES + 1]
         elseif current then
             state, container = stateOf(slot, current)
         end
@@ -863,6 +897,7 @@ driver:SetScript("OnEvent", function(_, event, arg1, arg2, spellID, sentID, scho
     elseif event == "PLAYER_REGEN_DISABLED" then
         -- The last moment the circles holding the game's displays can be moved.
         ns.maelstrom.combat(true)
+        for _, frame in ipairs(warners) do setLoud(frame, false) end
         moveCircles()
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         onCast(spellID)

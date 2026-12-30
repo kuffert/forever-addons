@@ -371,7 +371,7 @@ function discharge.draw()
     if not view then return end
     local q, hx, hy = view.q, at("shield", view.shove)
     glow(hx, hy, 30 * (1 + 0.15 * fade(q, 0.25)), VIOLET, fade(q, 0.5))
-    disc(hx, hy, 30, fade(q, 0.12))
+    disc(hx, hy, 22, fade(q, 0.12))
     DRAW[db.style](hx, hy, q, view.number, math.floor(GetTime() * 24), view.shove)
 end
 

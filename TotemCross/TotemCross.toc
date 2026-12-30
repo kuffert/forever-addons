@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: TotemCross
 ## Notes: Which totems are up and reaching you, your weapon imbue, Lightning Shield, Stormstrike, Maelstrom Weapon and Windfury procs and Ghost Wolf.
-## Version: 0.14.0
+## Version: 0.15.0
 ## SavedVariables: TotemCrossDB
 
 Data.lua

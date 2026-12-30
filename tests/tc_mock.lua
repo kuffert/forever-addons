@@ -10,6 +10,7 @@ local function obj(extra)
     if k=="IsShown" then return function(s) return s.shown end end
     if k=="SetScript" then return function(s,n,f) s.scripts[n]=f end end
     if k=="SetAlpha" then return function(s,v) s.alpha=v end end
+    if k=="SetIgnoreParentAlpha" then return function(s,v) s.solo=v end end
     if k=="CreateMaskTexture" or k=="GetStatusBarTexture" then return function() return obj() end end
     if k=="SetApplicationBar" then return function(s,bar,o) W.bars[#W.bars+1]=o.maxApplications; W.barFrames[#W.bars]=bar end end
     if k=="alpha" then return nil end

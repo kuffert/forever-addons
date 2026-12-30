@@ -8,12 +8,12 @@ local function state(slot)
 local function check(c,m) assert(c,"FAIL: "..m); print("ok  "..m) end
 local function cast(id) fire("UNIT_SPELLCAST_SUCCEEDED","player","g",id) end
 fire("ADDON_LOADED","TotemCross"); fire("PLAYER_ENTERING_WORLD"); tick(1)
-check(state(1)=="empty" and state(2)=="empty", "starts empty")
+check(state(1)=="bare" and state(2)=="bare", "starts with no totems")
 -- Searing: no buff, range by distance
 cast(3599); W.slots[1]={3599,T,55}; tick(1); check(state(1)=="full","searing in range")
 W.pos={25,0}; tick(.3); check(state(1)=="empty","searing out of range (20 yd)")
 W.pos=nil; tick(.3); check(state(1)=="half","position unavailable -> half")
-W.pos={0,0}; W.slots[1]=nil; fire("PLAYER_TOTEM_UPDATE",1); tick(.3); check(state(1)=="empty","destroyed totem clears")
+W.pos={0,0}; W.slots[1]=nil; fire("PLAYER_TOTEM_UPDATE",1); tick(.3); check(state(1)=="bare","destroyed totem clears")
 -- buff totem out of combat
 cast(8075); W.slots[2]={8075,T,300}; W.auras[8076]={}; tick(1); check(state(2)=="full","buff up -> full")
 W.auras[8076]=nil; tick(1); check(state(2)=="empty","buff lost -> empty even though near")
@@ -23,16 +23,16 @@ local function totems() local r={} for _,f in ipairs(W.containers) do if not f.i
 check(state(2)=="empty" and #totems()==1 and totems()[1].shown, "combat: aura display over empty dot")
 check(totems()[1].ids[8076], "display watches the buff")
 W.pos={0,0}; cast(3599); tick(.3); check(state(1)=="full","combat: searing from own cast"); W.pos=nil; tick(.3)
-W.empty[1]=true; T=T+1; fire("PLAYER_TOTEM_UPDATE",1); tick(.3); check(state(1)=="empty","combat: emptied slot clears"); W.empty[1]=nil
-cast(36936); tick(.3); check(state(2)=="empty" and not totems()[1].shown,"recall clears all and hides display")
+W.empty[1]=true; T=T+1; fire("PLAYER_TOTEM_UPDATE",1); tick(.3); check(state(1)=="bare","combat: emptied slot clears"); W.empty[1]=nil
+cast(36936); tick(.3); check(state(2)=="bare" and not totems()[1].shown,"recall clears all and hides display")
 -- Call spells are learned out of combat and replayed in combat
 W.combat=false; W.hidden=false; W.slots={[1]={3599,T,55},[3]={5394,T,300}}
 cast(66842); W.slots[1][2]=T; W.slots[3][2]=T; tick(1)
 check(TotemCrossDB.calls["Call of the Elements"][3]==5394,"call learned")
 W.pos={0,0}; cast(36936); W.slots={}; W.combat=true; W.hidden=true; cast(66842); tick(1)
 check(state(1)=="full","call replayed in combat")
-tick(60); check(state(1)=="empty","expires on time")
-fire("PLAYER_DEAD"); tick(.3); check(state(3)=="empty","death clears")
+tick(60); check(state(1)=="bare","expires on time")
+fire("PLAYER_DEAD"); tick(.3); check(state(3)=="bare","death clears")
 W.combat=false; W.hidden=false
 local c=SlashCmdList.TOTEMCROSS
 c("test"); tick(.3); check(true,"test mode runs"); c("test")
@@ -68,6 +68,15 @@ W.auras={[10432]={applications=5}}; tick(.5); check(shield()==5 and TotemCrossDB
 NAMES[99999]="Lightning Shield"; fire("UNIT_SPELLCAST_SENT","player","x","g",99999); cast(99999); W.auras={[99999]={applications=2}}; tick(.5); check(shield()==2,"unfamiliar rank learned from cast")
 c("test"); tick(8); check(true,"test mode with shield"); c("test"); c("debug")
 assert(not NS.containerError, NS.containerError)
+-- a missing imbue or shield stays bright while the rest is dimmed
+do
+  local function loud() local n=0; for _,f in ipairs(FRAMES) do if rawget(f,"loud") and rawget(f,"solo") then n=n+1 end end return n end
+  local auras,imbue=W.auras,W.imbue
+  W.combat=false; W.auras={}; W.imbue=nil; T=T+5; tick(1); check(loud()==2,"both missing: both bright")
+  W.combat=true; fire("PLAYER_REGEN_DISABLED"); tick(.3); check(loud()==0,"not set apart in combat")
+  W.combat=false; fire("PLAYER_REGEN_ENABLED"); W.auras={[324]={applications=2}}; W.imbue=29; tick(1); check(loud()==0,"nothing missing: all dimmed")
+  W.auras,W.imbue=auras,imbue; tick(1)
+end
 -- idle opacity
 local root for _,f in ipairs(FRAMES) do if rawget(f,"alpha") and not root then root=f end end
 W.combat=false; tick(1); check(math.abs(root.alpha-0.33)<0.001,"33% out of combat")
