@@ -10,6 +10,7 @@ local READY_H, READY_GAP, INDENT = 14, 1, 10
 local GOAL = { 0.74, 0.78, 0.85 }  -- goals are greyer and smaller than quest names
 local LEAVE, ENTER, FADED = 0.7, 0.35, 0.35
 local REGION_H = 12
+local AWAY = { 0.62, 0.63, 0.66 }  -- quests of other zones are all this grey
 local FARTHER = 1.35  -- a quest folds this much farther out than it unfolds
 local BUSY = 90       -- seconds a quest stays open after it last moved on
 
@@ -18,7 +19,7 @@ ns.tracker = tracker
 
 local blocks, order, items = {}, {}, {}  -- blocks by questID; order as drawn
 local headings = {}
-local ranges = {}  -- questID -> { far, manual }: out of range, and the player's own choice
+local ranges = {}  -- questID -> { far, manual, here }: out of range, the player's own choice, in this zone
 local inCombat, itemsStale, moving = false, false, false
 
 local holder = CreateFrame("Frame", "MiniQTracker", UIParent)
@@ -89,15 +90,55 @@ local function isFar(questID, was)
     return yards > ns.db.range
 end
 
+-------------------------------------------------------------------------------
+-- Zone
+-------------------------------------------------------------------------------
+
+local function zoneName()
+    local name = GetRealZoneText and read(GetRealZoneText())
+    if name ~= "" then return name end
+end
+
+-- The quests the game's map shows in the zone you are in.
+local function onThisMap()
+    local found = {}
+    local map = C_Map and C_Map.GetBestMapForUnit and read(C_Map.GetBestMapForUnit("player"))
+    local list = map and C_QuestLog.GetQuestsOnMap and C_QuestLog.GetQuestsOnMap(map)
+    if not list or ns.isSecret(list) then return found end
+    for _, entry in ipairs(list) do
+        local questID = read(entry.questID)
+        if questID then found[questID] = true end
+    end
+    return found
+end
+
+-- A quest is here when the quest log files it under this zone, when the map
+-- shows it here, or when you stand in its area. With no zone name, all are.
+local function isHere(questID, zone, map)
+    local q = ns.quests[questID]
+    if not zone or (q and q.region == zone) or map[questID] then return true end
+    return C_Minimap and C_Minimap.IsInsideQuestBlob
+        and read(C_Minimap.IsInsideQuestBlob(questID)) and true or false
+end
+
+-- Greyed and folded as another zone's quest.
+local function isAway(questID)
+    local state = ranges[questID]
+    return ns.db.zones and state and state.here == false or false
+end
+
 -- Judges a quest again. A change of range puts it back to automatic.
-local function judge(questID)
+local function judge(questID, zone, map)
     local state = ranges[questID]
     if not state then
         state = {}
         ranges[questID] = state
     end
+    local here = isHere(questID, zone, map)
+    local moved = here ~= state.here
+    state.here = here
     local far = isFar(questID, state.far)
-    if far == state.far then return false end
+    if far == state.far then return moved end
     if state.far ~= nil then state.manual = nil end
     state.far = far
     return true
@@ -106,6 +147,8 @@ end
 local function isCollapsed(questID)
     local state = ranges[questID]
     if not state then return false end
+    -- Another zone's quest stays folded until you open it.
+    if isAway(questID) then return not ns.db.opened[questID] end
     if state.manual ~= nil then return state.manual end
     return ns.db.collapse and state.far or false
 end
@@ -113,15 +156,29 @@ end
 function tracker.toggle(questID)
     local state = ranges[questID]
     if not state then return end
-    state.manual = not isCollapsed(questID)
+    local folded = isCollapsed(questID)
+    -- Opening a greyed quest is remembered, over a reload too, until you fold it.
+    if not folded then
+        ns.db.opened[questID] = nil
+    elseif isAway(questID) then
+        ns.db.opened[questID] = true
+    end
+    state.manual = not folded
     tracker.refresh()
+end
+
+-- A quest that has left the log takes its choices with it.
+function tracker.forget(questID)
+    ranges[questID], ns.db.opened[questID] = nil, nil
 end
 
 function tracker.report()
     for _, b in ipairs(order) do
         local yards = distance(b.questID)
         local inside = C_Minimap and C_Minimap.IsInsideQuestBlob and C_Minimap.IsInsideQuestBlob(b.questID)
-        ns.say(("%s: %s, %s, %s"):format(read((ns.quests[b.questID] or {}).title, "?"),
+        local q = ns.quests[b.questID] or {}
+        ns.say(("%s (%s, you are in %s): %s, %s, %s, %s"):format(read(q.title, "?"),
+            q.region or "no region", zoneName() or "?", (ranges[b.questID] or {}).here and "this zone" or "another zone",
             yards and (yards == math.huge and "other continent" or ("%d yards"):format(yards)) or "no distance",
             read(inside, false) and "inside its area" or "not inside", isCollapsed(b.questID) and "folded" or "open"))
     end
@@ -223,10 +280,10 @@ end
 
 -- The quest's name behind its level in brackets. The level takes the game's
 -- difficulty color for your own level: red, orange, yellow, green or grey.
-local function titleText(q)
+local function titleText(q, grey)
     local title, level = q.title or "", q.level
     if not level or level <= 0 then return title end
-    local color = GetQuestDifficultyColor and GetQuestDifficultyColor(level)
+    local color = not grey and GetQuestDifficultyColor and GetQuestDifficultyColor(level)
     if not color then return ("[%d] %s"):format(level, title) end
     return ("|cff%02x%02x%02x[%d]|r %s"):format(math.floor(color.r * 255 + 0.5),
         math.floor(color.g * 255 + 0.5), math.floor(color.b * 255 + 0.5), level, title)
@@ -237,14 +294,19 @@ local function fill(b, q, width)
     local ready = q.complete and not q.failed
     local collapsed = not (ready or q.failed) and isCollapsed(b.questID)
     local short = ready or q.failed or collapsed  -- one line: the name and a small tag
+    -- Another zone's quest, unless you opened it. Ready ones are never greyed.
+    local grey = not ready and isAway(b.questID) and not ns.db.opened[b.questID]
+    b.dim = grey and ns.db.awayAlpha / 100 or 1
     b.fold:SetShown(not (ready or q.failed))
     b.fold.sign:SetText(collapsed and "+" or "-")
     local room = width - (b.item and ITEM + 6 or 0)
     b.title:ClearAllPoints()
     b.title:SetPoint("TOPLEFT", 0, short and -1 or -2)
     b.title:SetWidth(room - (short and 36 or 0))
-    b.title:SetText(titleText(q))
-    if ready then
+    b.title:SetText(titleText(q, grey))
+    if grey then
+        b.title:SetTextColor(AWAY[1], AWAY[2], AWAY[3])
+    elseif ready then
         b.title:SetTextColor(BLUE[1], BLUE[2], BLUE[3])
     else
         b.title:SetTextColor(1, 1, 1)
@@ -298,6 +360,7 @@ local function fill(b, q, width)
             if total == 1 then tag = only.percent and (only.have .. "%") or (only.have .. "/" .. only.need) end
             if total == 0 then tag = "" end
         end
+        if grey then color = AWAY end
         b.note:SetText(tag)
         b.note:SetTextColor(color[1], color[2], color[3])
         b.note:ClearAllPoints()
@@ -345,6 +408,10 @@ local function place(now)
             used = used + 1
             local fs = heading(used)
             fs:SetText(b.section)
+            local grey = ns.db.zones and b.away
+            local c = grey and AWAY or { 0.6, 0.68, 0.8 }
+            fs:SetTextColor(c[1], c[2], c[3])
+            fs:SetAlpha(grey and ns.db.awayAlpha / 100 or 1)
             fs:ClearAllPoints()
             fs:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, -y)
             fs:Show()
@@ -352,7 +419,7 @@ local function place(now)
         end
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", holder, "TOPLEFT", (1 - enter) * 30 + leave * 60, -y)
-        b:SetAlpha(enter * (1 - leave))
+        b:SetAlpha(enter * (1 - leave) * b.dim)
         b.top = settled
         y = y + b.height * (1 - out(leave))
         if not b.left then settled = settled + b.height end
@@ -411,7 +478,8 @@ local function placeItems()
             button:SetScale(s)
             button:ClearAllPoints()
             button:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", ns.db.trackerX / s, ns.db.trackerY / s - b.top)
-            button:SetAlpha(holder.faded or 1)
+            button.dim = b.dim
+            button:SetAlpha((holder.faded or 1) * b.dim)
             button:Show()
         end
     end
@@ -422,6 +490,7 @@ function tracker.refresh()
     if not ns.db then return end
     local now, width = GetTime(), ns.db.trackerWidth
     local watched, list = {}, {}
+    local zone, map = zoneName(), onThisMap()
     for i = 1, read(C_QuestLog.GetNumQuestWatches(), 0) do
         local questID = C_QuestLog.GetQuestIDForQuestWatchIndex(i)
         if questID and ns.quests[questID] and not watched[questID] then
@@ -434,21 +503,23 @@ function tracker.refresh()
                 b.left, b.born = nil, now
             end
             b.item = itemFor(questID, ns.quests[questID])
-            if not ranges[questID] then judge(questID) end
+            -- In combat only a new quest is judged: the list holds still.
+            if not inCombat or not ranges[questID] then judge(questID, zone, map) end
             fill(b, ns.quests[questID], width)
             b:Show()
             list[#list + 1] = b
         end
     end
-    -- Those ready to turn in come first. The rest go by region, the one you are
-    -- in first, then as the quest log has them.
-    local here = GetRealZoneText and read(GetRealZoneText())
+    -- Those ready to turn in come first, then this zone's under its name, then
+    -- the rest by region as the quest log has them.
     local rank = {}
     for i, b in ipairs(list) do
         local quest = ns.quests[b.questID]
         local ready = quest.complete and not quest.failed
-        b.section = not ready and (quest.region or "Other") or nil
-        local region = ready and -2 or (quest.region == here and -1) or quest.regionOrder
+        local here = zone and ranges[b.questID].here
+        b.away = not ready and ranges[b.questID].here == false
+        b.section = not ready and (here and zone or quest.region or "Other") or nil
+        local region = ready and -2 or (here and -1) or quest.regionOrder
         rank[b] = region * 1000 + i
     end
     table.sort(list, function(a, b) return rank[a] < rank[b] end)
@@ -475,7 +546,7 @@ local function setFade()
     local alpha = (inCombat and ns.db.fade) and FADED or 1
     holder.faded = alpha
     holder:SetAlpha(alpha)
-    for _, button in ipairs(items) do button:SetAlpha(alpha) end
+    for _, button in ipairs(items) do button:SetAlpha(alpha * (button.dim or 1)) end
 end
 
 function tracker.combat(now)
@@ -503,8 +574,9 @@ driver:SetScript("OnUpdate", function()
     if now >= nextLook and not inCombat then
         nextLook = now + 0.5
         local changed = false
+        local zone, map = zoneName(), onThisMap()
         for _, b in ipairs(order) do
-            if not b.left and judge(b.questID) then changed = true end
+            if not b.left and judge(b.questID, zone, map) then changed = true end
         end
         if changed then tracker.refresh() end
     end

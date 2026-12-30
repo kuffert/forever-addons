@@ -114,7 +114,8 @@ QuestUtil = { OpenQuestDetails = function(id) W.details = id end, ShareQuest = f
 function IsInGroup() return W.group end
 function QuestMapQuestOptions_AbandonQuest(id) W.abandon = id end
 
-W.dist, W.inside = {}, {}
+W.dist, W.inside, W.onMap = {}, {}, {}
+C_Map = { GetBestMapForUnit = function() return 1 end }
 -- The log as the game lists it: a heading before each region's quests.
 local function listing()
   local list, last = {}, nil
@@ -140,6 +141,11 @@ end
 function GetRealZoneText() return W.zone or "Durotar" end
 C_Minimap = { IsInsideQuestBlob = function(id) return W.inside[id] or false end }
 C_QuestLog = {
+  GetQuestsOnMap = function()
+    local out = {}
+    for id in pairs(W.onMap) do out[#out + 1] = { questID = id } end
+    return out
+  end,
   GetNumQuestLogEntries = function() return #listing() end,
   GetDistanceSqToQuest = function(id) if W.dist[id] then return W.dist[id] ^ 2, true end end,
   GetInfo = function(i) local q = listing()[i]; if q and q.header then return { isHeader = true, title = q.header } end; return q and { questID = q.id, title = q.title, level = q.level, isAutoComplete = q.auto } end,

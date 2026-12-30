@@ -190,11 +190,48 @@ W.zone = "Barrens"; fire("ZONE_CHANGED_NEW_AREA"); tick(1)
 check(y(4) > y(5), "order follows you")
 W.zone = nil
 
+-- Other zones: grey, faded and folded, until opened by hand.
+fire("ZONE_CHANGED_NEW_AREA"); tick(1)
+local function away() return button(4).h == 14 and button(4).alpha == 0.55 end
+check(away() and texts()("Far Fields"), "other zone's quest is dimmed")
+check(button(5).alpha == 1 and button(5).h > 30, "this zone's quest is not")
+button(4).fold.scripts.OnClick(button(4).fold); tick(0.1)
+check(button(4).alpha == 1 and button(4).h > 30 and MiniQDB.opened[4], "opened by hand")
+check(y(5) > y(4), "and stays below this zone's")
+W.dist[4] = 100; tick(1); W.dist[4] = 900; tick(1)
+check(button(4).h > 30, "stays open whatever the distance")
+W.zone = "Barrens"; tick(1); W.zone = nil; tick(1)
+check(button(4).h > 30, "and after visiting its zone")
+button(4).fold.scripts.OnClick(button(4).fold); tick(0.1)
+check(away() and not MiniQDB.opened[4], "folded again")
+W.dist[4] = nil
+W.onMap[4] = true; tick(1)
+check(button(4).alpha == 1 and y(4) > y(5), "shown on this map counts as here")
+W.onMap[4] = nil; tick(1); check(away(), "and not once it is gone from it")
+W.combat = true; fire("PLAYER_REGEN_DISABLED")
+W.zone = "Barrens"; fire("ZONE_CHANGED_NEW_AREA"); tick(1)
+check(away(), "holds still in combat")
+W.combat = false; fire("PLAYER_REGEN_ENABLED"); tick(1)
+check(button(4).alpha == 1 and button(5).alpha == 0.55, "catches up after combat")
+W.zone = nil; tick(1)
+W.log[1].complete = true; log(); tick(1)
+check(button(4).alpha == 1 and y(4) > y(5), "ready to turn in is never greyed")
+W.log[1].complete = nil; log(); tick(1)
+MiniQDB.opened[4] = true; fire("QUEST_REMOVED", 4)
+check(not MiniQDB.opened[4], "a removed quest is forgotten")
+log(); tick(1)
+MiniQDB.zones = false; ns.apply(); tick(0.1)
+check(button(4).alpha == 1 and button(4).h > 30, "greying off")
+
 -- Levels: before the name, in the color for how hard the quest is for you.
+-- (Greying is still off, so both show their color.)
 W.log[1].level, W.log[2].level = 17, 12; log(); tick(0.1)
 check(texts()("|cffff1a1a[17]|r Far Fields") and texts()("|cffffd100[12]|r Near Home"), "level in its difficulty color")
 W.level = 20; fire("PLAYER_LEVEL_UP", 20); tick(0.1)
 check(texts()("|cff40bf40[17]|r Far Fields") and texts()("|cff808080[12]|r Near Home"), "colors follow your level")
+MiniQDB.zones = true; ns.apply(); tick(0.1)
+check(texts()("[17] Far Fields") and not texts()("|cff40bf40[17]"), "a greyed quest has a grey level")
+MiniQDB.zones = false; ns.apply(); tick(0.1)
 W.level = nil
 
 SlashCmdList.MINIQ("debug")

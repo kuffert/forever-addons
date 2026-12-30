@@ -8,7 +8,7 @@ class can use. Built for a Skyborne Shaman, on the English client.
 | **SpiritSight** | Turns the world moonlit while you are in Ghost Wolf | `/sight` |
 | **TotemCross** | Totems and whether they reach you, weapon imbue, Lightning Shield charges, Stormstrike cooldown, Maelstrom Weapon, Lightning Shield firing, Windfury procs, Ghost Wolf | `/tc` |
 | **CastRing** | A radial cast bar with an elemental symbol and cast effects, plus a half-ring swing timer | `/cr` |
-| **MiniQ** | White and blue quest progress messages at the top of the screen, and a compact quest list in place of the game's, grouped by region, that folds faraway quests | `/mq` |
+| **MiniQ** | White and blue quest progress messages at the top of the screen, and a compact quest list in place of the game's, with your zone's quests first and other zones' greyed and folded, that folds faraway quests | `/mq` |
 
 ## Install
 

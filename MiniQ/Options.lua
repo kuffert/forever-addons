@@ -9,15 +9,17 @@ local CHECKS = {
     { key = "messages", label = "Show quest messages",          x = 1, y = -44 },
     { key = "merge",    label = "Merge quick updates",          x = 1, y = -70 },
     { key = "collapse", label = "Fold quests that are far away", x = 1, y = -96 },
+    { key = "zones",    label = "Grey out other zones' quests", x = 1, y = -122 },
     { key = "tracker",  label = "Show the quest list",          x = 2, y = -44 },
     { key = "fade",     label = "Fade the list in combat",      x = 2, y = -70 },
     { key = "hideGame", label = "Hide the game's quest list",   x = 2, y = -96 },
 }
 local SLIDERS = {
-    { key = "range",        label = "Quest range (yards)", min = 50, max = 1000, step = 25, format = "%d", x = 1, y = -180 },
-    { key = "messageSize",  label = "Message size", min = 60,  max = 220, step = 5,  format = "%d%%", x = 1, y = -138 },
-    { key = "trackerSize",  label = "List size",    min = 60,  max = 180, step = 5,  format = "%d%%", x = 2, y = -138 },
-    { key = "trackerWidth", label = "List width",   min = 180, max = 360, step = 10, format = "%d",   x = 2, y = -180 },
+    { key = "range",        label = "Quest range (yards)", min = 50, max = 1000, step = 25, format = "%d", x = 1, y = -206 },
+    { key = "awayAlpha",    label = "Other zones' opacity", min = 20, max = 100, step = 5, format = "%d%%", x = 1, y = -248 },
+    { key = "messageSize",  label = "Message size", min = 60,  max = 220, step = 5,  format = "%d%%", x = 1, y = -164 },
+    { key = "trackerSize",  label = "List size",    min = 60,  max = 180, step = 5,  format = "%d%%", x = 2, y = -164 },
+    { key = "trackerWidth", label = "List width",   min = 180, max = 360, step = 10, format = "%d",   x = 2, y = -206 },
 }
 
 local options = {}
@@ -131,7 +133,7 @@ end
 
 local function build()
     window = CreateFrame("Frame", "MiniQOptions", UIParent)
-    window:SetSize(WIDTH, 290)
+    window:SetSize(WIDTH, 358)
     window:SetPoint("CENTER", 0, -40)
     window:SetFrameStrata("DIALOG")
     local back = window:CreateTexture(nil, "BACKGROUND")

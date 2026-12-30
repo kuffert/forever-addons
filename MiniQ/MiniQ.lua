@@ -14,6 +14,7 @@ local DEFAULTS = {
     trackerX = -30,   trackerY = -260,
     hideGame = true,
     collapse = true,  range = 300,  -- yards from a quest's goals
+    zones = true,     awayAlpha = 55,  -- other zones' quests: grey, folded, faded
 }
 ns.DEFAULTS = DEFAULTS
 
@@ -244,6 +245,7 @@ driver:SetScript("OnEvent", function(_, event, ...)
             if MiniQDB[key] == nil then MiniQDB[key] = value end
         end
         ns.db = MiniQDB
+        ns.db.opened = ns.db.opened or {}  -- greyed quests you unfolded
         ns.apply()
         return
     end
@@ -273,9 +275,11 @@ driver:SetScript("OnEvent", function(_, event, ...)
         local title = titles[questID] or read(C_QuestLog.GetTitleForQuestID(questID))
         if title then ns.messages.milestone("turnin", title) end
         quests[questID] = nil
+        ns.tracker.forget(questID)
     elseif event == "QUEST_REMOVED" then
         local questID = ...
         quests[questID], accepted[questID] = nil, nil
+        ns.tracker.forget(questID)
     end
     dirty = true
 end)

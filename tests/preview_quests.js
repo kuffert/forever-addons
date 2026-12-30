@@ -29,11 +29,12 @@ const script = [
   [8.8, "", step(3, 1, 4)],
   [11.6, "Turned in", `fire("QUEST_TURNED_IN", 1); table.remove(W.log, 1); table.remove(W.watched, 3); fire("QUEST_REMOVED", 1); fire("QUEST_WATCH_LIST_CHANGED")`],
   [15.2, "New quest", `W.log[#W.log+1] = { id = 4, level = 13, title = "Word from Afar", objectives = { { "Letter delivered", 0, 1 } } }; W.watched[#W.watched+1] = 4; fire("QUEST_ACCEPTED", 4)`],
-  [16.6, "Walking to another quest", `W.dist[2] = 800; W.dist[3] = 120`],
+  [16.6, "Open a greyed quest by hand", `for _, f in ipairs(ALL) do if f.questID == 6 and f.fold then f.fold.scripts.OnClick(f.fold) end end`],
   [18.6, "Combat: the list fades", `W.combat = true; fire("PLAYER_REGEN_DISABLED"); ` + step(1, 1, 2)],
   [21.4, "", `W.combat = false; fire("PLAYER_REGEN_ENABLED")`],
+  [23.0, "Travel to the Barrens", `W.zone = "The Barrens"; W.dist = {}; fire("ZONE_CHANGED_NEW_AREA")`],
 ];
-const END = 23;
+const END = 27;
 
 const frames = [], marks = [];
 let t = 0, next = 0;
@@ -53,6 +54,7 @@ while (t < END) {
 const page = `<!DOCTYPE html>
 <meta charset="utf-8">
 <title>MiniQ preview</title>
+<meta name="claude:search" content="An animated replay of a compact quest list and progress messages for a game addon, with buttons to jump between moments.">
 <style>
   body { margin: 0; padding: 20px; background: #14161a; color: #cfd3da; font: 14px system-ui, sans-serif; }
   h1 { font-size: 18px; margin: 0 0 4px; }
