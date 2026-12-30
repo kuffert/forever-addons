@@ -35,7 +35,7 @@ rest of CastRing knows nothing about any particular one.
 At least one of `spells`, `pattern`, `ids` is required. The first registered
 match wins, or, if it has a `group`, the variant picked for that group. Variants
 should match the same spells and share a `preview`. A row on the Specials page
-has room for two variants and Off.
+has room for three variants and Off.
 
 ## Sounds
 

@@ -13,10 +13,14 @@ ns.DEFAULTS = {
     motes = true, moteCount = 6, moteSpeed = 100, moteSpread = 100,
     swing = true, swingTime = false, swingHide = true,
     specials = true, specialSounds = true,
+    ringFixed = false, ringTint = "white",
     swingSize = 130, swingThickness = 10, swingX = 0, swingY = -200,
 }
 
 local FINISH_TIME, INTERRUPT_TIME, FADE_TIME = 0.35, 0.45, 0.15
+
+-- The colours the ring's fill can be held to, whatever the spell.
+ns.RING_TINTS = { white = { 1, 1, 1 }, gold = { 1, 0.8, 0.2 } }
 
 local db
 local cast       -- the cast on screen: { start, stop, channel, name, spellID }
@@ -121,6 +125,17 @@ local function paintRing(r, g, b)
     right.fill:SetVertexColor(r, g, b)
 end
 
+-- What the fill is painted for a spell of this colour. Only the fill: the comet,
+-- glow, motes, burst, middle and specials keep the spell's own.
+local function fillColor(own)
+    return db.ringFixed and (ns.RING_TINTS[db.ringTint] or ns.RING_TINTS.white) or own
+end
+
+local function paintFill()
+    local c = fillColor(color)
+    paintRing(c[1], c[2], c[3])
+end
+
 -- For specials: recolour the middle, or everything around it.
 function ns.setCore(rgb)
     coreColor = { rgb[1], rgb[2], rgb[3] }
@@ -133,7 +148,7 @@ end
 
 function ns.tint(rgb)
     color = { rgb[1], rgb[2], rgb[3] }
-    paintRing(color[1], color[2], color[3])
+    paintFill()
     ns.fx.tint(color)
     ns.lightCore(coreBright)
 end
@@ -176,6 +191,8 @@ function ns.applySettings()
     label:SetShown(db.showName)
     ns.fx.apply()
     ns.swing.apply()
+    -- A change of ring colour shows at once, but the red shake stays red.
+    if not (outro and outro.kind == "interrupted") then paintFill() end
 end
 
 -- What the middle shows ------------------------------------------------------
@@ -215,7 +232,7 @@ local function dress(name, spellID, texture)
         icon:Show()
         glyph:Hide()
     end
-    paintRing(color[1], color[2], color[3])
+    paintFill()
     label:SetText(name or "")
     ns.fx.begin(key, color)
 end
@@ -299,9 +316,10 @@ local function playOutro(elapsed)
         -- A brightening swell.
         ring:SetScale(1 + 0.18 * t)
         local white = math.max(0, 1 - 2.5 * t)
-        paintRing(color[1] + (1 - color[1]) * white,
-            color[2] + (1 - color[2]) * white,
-            color[3] + (1 - color[3]) * white)
+        local c = fillColor(color)
+        paintRing(c[1] + (1 - c[1]) * white,
+            c[2] + (1 - c[2]) * white,
+            c[3] + (1 - c[3]) * white)
     elseif outro.kind == "interrupted" then
         ring:SetPoint("CENTER", anchor, "CENTER", 6 * (1 - t) * math.sin(t * 38), 0)
     end

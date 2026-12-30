@@ -56,6 +56,11 @@ local SOUND = {
     { key = "specialSounds", label = "Special effect sounds" },
 }
 
+-- The colour choices under the one-colour switch.
+local RING = { key = "ringFixed", label = "One color for the progress ring" }
+local TINTS = { { id = "white", name = "White" }, { id = "gold", name = "Gold" } }
+local tintButtons = {}
+
 local window, controls, points = nil, {}, {}
 local page -- the page new controls are put on
 local rows = {}          -- the specials page: one for each spell with a special
@@ -116,6 +121,13 @@ local function makeSlider(spec, x, y)
     controls[spec.key] = slider
 end
 
+-- The chosen ring colour is greyed out, and both are while the switch is off.
+local function markTints()
+    for _, button in ipairs(tintButtons) do
+        button:SetEnabled(ns.db.ringFixed and ns.db.ringTint ~= button.id)
+    end
+end
+
 local function makeCheck(spec, x, y)
     local check = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
     check:SetPoint("TOPLEFT", x + 14, y)
@@ -123,6 +135,7 @@ local function makeCheck(spec, x, y)
     text(page, spec.label):SetPoint("LEFT", check, "RIGHT", 4, 0)
     check:SetScript("OnClick", function(self)
         ns.db[spec.key] = self:GetChecked() and true or false
+        markTints()
         apply()
     end)
     controls[spec.key] = check
@@ -187,6 +200,9 @@ local function makeRow(group, y)
     local row = { group = group.name, buttons = {}, sounds = {}, sample = group.variants[1].preview }
     text(page, group.name):SetPoint("TOPLEFT", 20, y - 5)
     local x = 120
+    -- Three variants need narrower buttons to leave room for Play.
+    local wide, off = 112, 56
+    if #group.variants > 2 then wide, off = 96, 40 end
     local function option(label, id, symbol)
         if symbol then
             local art = page:CreateTexture(nil, "ARTWORK")
@@ -195,7 +211,7 @@ local function makeRow(group, y)
             art:SetSize(18, 18)
             x = x + 20
         end
-        local button = makeButton(label, x, y, id == "off" and 56 or 112, function()
+        local button = makeButton(label, x, y, id == "off" and off or wide, function()
             ns.specials.pick(group.name, id)
             markRows()
             watched = row
@@ -204,7 +220,7 @@ local function makeRow(group, y)
         end)
         button.id = id
         row.buttons[#row.buttons + 1] = button
-        x = x + 116
+        x = x + wide + 4
     end
     for _, spec in ipairs(group.variants) do
         option(spec.variant, spec.id, spec.look and spec.look.symbol)
@@ -228,7 +244,7 @@ end
 
 local function refresh()
     markRows()
-    for _, list in ipairs({ SLIDERS, CHECKS, EFFECTS, SWING, SOUND }) do
+    for _, list in ipairs({ SLIDERS, CHECKS, EFFECTS, SWING, SOUND, { RING } }) do
         for _, spec in ipairs(list) do
             local control = controls[spec.key]
             if spec.min then
@@ -239,6 +255,7 @@ local function refresh()
             end
         end
     end
+    markTints()
     apply()
 end
 
@@ -307,6 +324,17 @@ local function build()
         makeSlider(spec, 0, y)
         y = y - 38
     end
+    makeCheck(RING, 0, y)
+    for i, tint in ipairs(TINTS) do
+        local button = makeButton(tint.name, 44 + (i - 1) * 84, y - 28, 80, function()
+            ns.db.ringTint = tint.id
+            markTints()
+            apply()
+        end)
+        button.id = tint.id
+        tintButtons[i] = button
+    end
+    y = y - 58
     local right = -80
     for _, list in ipairs({ CHECKS, EFFECTS }) do
         for _, spec in ipairs(list) do

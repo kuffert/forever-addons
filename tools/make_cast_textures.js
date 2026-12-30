@@ -77,6 +77,21 @@ icon("cloud.tga", dot(-0.36, 0.2, 0.26), dot(0, 0.38, 0.35), dot(0.38, 0.22, 0.2
   box(-0.36, 0.38, -0.04, 0.22),
   polygon([[-0.02, 0], [-0.3, -0.46], [-0.08, -0.46], [-0.2, -0.82], [0.28, -0.3], [0.06, -0.3], [0.22, 0]]));
 
+// Overload: a chain of two links with a bolt for the one between them.
+// A link is the band round a capsule; its hole cuts off the tip of the bolt.
+const capsule = (cx, cy, angle, half) => (x, y) => {
+  const u = (x - cx) * Math.cos(angle) + (y - cy) * Math.sin(angle);
+  const v = (y - cy) * Math.cos(angle) - (x - cx) * Math.sin(angle);
+  return Math.hypot(Math.max(0, Math.abs(u) - half), v);
+};
+const lean = (62 * Math.PI) / 180;
+const ends = [1, -1].map((way) => capsule(...polar(0.56 * way, lean), lean, 0.075));
+const spark = at(bolt, 0, 0, 0.74);
+icon("overload.tga", (x, y) => {
+  const near = Math.min(...ends.map((link) => link(x, y)));
+  return near >= 0.145 && (near <= 0.32 || spark(x, y));
+});
+
 // Three Links: three nodes wired into a triangle.
 icon("links.tga", dot(0, 0.54, 0.19), dot(-0.54, -0.36, 0.19), dot(0.54, -0.36, 0.19),
   stroke([[0, 0.54], [-0.3, 0.24], [-0.22, 0.04], [-0.54, -0.36]], 0.07),

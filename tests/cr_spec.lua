@@ -149,6 +149,7 @@ tick(1.55); check(highest()>CastRingDB.size*3.5,"the bolt comes down from far ab
 tick(0.45); check(NS.anchor.shown,"the strike outlasts the usual flash"); tick(0.3); check(not NS.anchor.shown and #NS.specials.drawn==0,"then cleans up")
 NS.instant("Lightning Bolt"); tick(0.05); check(highest()>CastRingDB.size*3.5 and not burst.shown,"an instant bolt strikes at once"); tick(1); cleared()
 local function nodes() return count("spark.tga") end
+CastRingDB.variants={["Chain Lightning"]="shaman-chain-lightning"}
 NS.try("Chain Lightning",3); tick(0.5); local a=nodes(); tick(0.8); local b=nodes(); tick(0.8); local c=nodes(); tick(0.8); local d=nodes()
 check(a==1 and b==2 and c==3 and d==3,"three links light one at a time ("..a..b..c..d..")")
 tick(0.15); local first=nodes(); tick(0.2); local second=nodes(); tick(0.15); check(first==1 and second==2 and nodes()==3,"the bolt hops node to node")
@@ -223,9 +224,20 @@ do
   tick(1); check(#NS.specials.drawn==0,"the cage is gone afterwards")
 end
 
+-- Overload: grows as it casts, stays within the sprite limit, settles the ring
+CastRingDB.variants=nil
+local function ringAt() return NS.ring.x,NS.ring.y end
+local function widest() local m=0; for _,s in ipairs(NS.specials.drawn) do m=math.max(m,math.abs(s[2])) end return m end
+NS.try("Chain Lightning",2); tick(0.3); local early=widest(); tick(1.3); check(widest()>early,"overload swells as it charges")
+local most=0; for i=1,40 do tick(0.05); most=math.max(most,#NS.specials.drawn) end
+check(most<200,"overload stays under the sprite limit ("..most..")")
+NS.try("Chain Lightning",2); tick(1.5); NS.finish("interrupted")
+local x,y=ringAt(); check(x==0 and y==0,"an interrupted overload puts the ring back")
+tick(2)
+
 -- the specials page and variants
 CastRingDB.variants=nil; NS.try("Faulty",1); NS.finish("quiet"); tick(1)
-check(NS.specials.find("Chain Lightning").variant=="Three Links","the first variant is the default")
+check(NS.specials.find("Chain Lightning").variant=="Overload","the first variant is the default")
 NS.openOptions(); if not NS.isPreviewing() then NS.openOptions() end
 local function button(label,nth) local n=0 for _,f in ipairs(FRAMES) do if f.kind=="Button" and f.text==label then n=n+1; if n==(nth or 1) then return f end end end end
 local function click(f) f.scripts.OnClick(f) end
@@ -238,7 +250,7 @@ for _,f in ipairs(FONTS) do if SPELLS[f.text] then f.text="" end end
 check(looping("Chain Lightning"),"the specials page loops only that spell")
 click(button("Off",3)); check(NS.specials.find("Chain Lightning")==nil,"off gives the standard look")
 click(button("Cast ring")); check(not looping("Chain Lightning"),"other pages cycle everything again")
-click(button("Reset to defaults")); check(NS.specials.find("Chain Lightning").variant=="Three Links","reset restores the default variants")
+click(button("Reset to defaults")); check(NS.specials.find("Chain Lightning").variant=="Overload","reset restores the default variants")
 NS.openOptions(); tick(2)
 
 -- special sounds
@@ -261,3 +273,28 @@ click(button("Charged Sigil")); check(last()=="stormbrand_sigil" and NS.specials
 click(button("Storm Brand")); check(last()=="stormbrand_sigil","a variant button plays its sound")
 click(button("Reset to defaults")); check(not CastRingDB.sounds,"reset restores the default sounds")
 NS.openOptions(); tick(2)
+
+-- one colour for the progress ring
+do
+  CastRingDB.variants,CastRingDB.specials=nil,true
+  local function is(c,r,g,b) return math.abs(c[1]-r)<1e-6 and math.abs(c[2]-g)<1e-6 and math.abs(c[3]-b)<1e-6 end
+  local storm=NS.THEMES.lightning.color
+  NS.try("Healing Wave",2); tick(0.2); local own=NS.shownColor; local core=NS.shownCore; NS.finish("quiet"); tick(1)
+  check(not CastRingDB.ringFixed and not is(own,1,1,1),"off by default: the ring takes the spell's colour")
+  CastRingDB.ringFixed=true
+  NS.try("Healing Wave",2); tick(0.2); check(is(NS.shownColor,1,1,1),"white ring")
+  check(is(NS.shownCore,core[1],core[2],core[3]),"the middle keeps the spell's colour")
+  CastRingDB.ringTint="gold"; NS.applySettings(); check(is(NS.shownColor,1,0.8,0.2),"a change to gold shows at once")
+  NS.finish("done"); tick(0.3); check(NS.shownColor[2]>=0.8 and NS.shownColor[3]>=0.2,"the landing brightens from gold")
+  tick(1)
+  NS.try("Chain Lightning",2); tick(1.9); check(is(NS.shownColor,1,0.8,0.2),"a special recolouring the ring leaves the fill gold")
+  NS.finish("interrupted"); NS.applySettings(); check(is(NS.shownColor,1,0.15,0.1),"interrupted is still red"); tick(1)
+  NS.instant("Stormstrike"); check(is(NS.shownColor,1,0.8,0.2),"instant flashes are gold too"); tick(1.5)
+  SlashCmdList.CASTRING("")
+  local function button(label) for _,f in ipairs(FRAMES) do if f.kind=="Button" and f.text==label then return f end end end
+  check(button("Gold").enabled==false and button("White").enabled,"the chosen colour is marked")
+  button("White").scripts.OnClick(button("White")); check(CastRingDB.ringTint=="white" and button("White").enabled==false,"a colour button picks")
+  button("Reset to defaults").scripts.OnClick(button("Reset to defaults"))
+  check(CastRingDB.ringFixed==false and CastRingDB.ringTint=="white" and not button("White").enabled and not button("Gold").enabled,"reset turns it off and greys the colours")
+  SlashCmdList.CASTRING(""); tick(1)
+end
