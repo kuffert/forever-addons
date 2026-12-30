@@ -76,6 +76,13 @@ local function readObjectives(questID, before)
     return out
 end
 
+-- The level the quest is meant for, as the game's quest log rates it.
+local function levelOf(questID, info, before)
+    local level = C_QuestLog.GetQuestDifficultyLevel and read(C_QuestLog.GetQuestDifficultyLevel(questID))
+    if not level or level <= 0 then level = read(info.difficultyLevel) or read(info.level) end
+    return level or before
+end
+
 -- Reads every quest in the log and announces what changed. A quest seen for the
 -- first time is silent: only QUEST_ACCEPTED announces a new one.
 function ns.scan()
@@ -89,6 +96,7 @@ function ns.scan()
             local old = quests[questID]
             local q = {
                 title = read(info.title, old and old.title),
+                level = levelOf(questID, info, old and old.level),
                 region = region or (old and old.region),
                 regionOrder = regionOrder or (old and old.regionOrder) or 0,
                 complete = read(C_QuestLog.IsComplete(questID), old and old.complete or false) and true or false,
@@ -223,6 +231,7 @@ for _, event in ipairs({
     "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
     "QUEST_LOG_UPDATE", "QUEST_WATCH_LIST_CHANGED", "QUEST_WATCH_UPDATE", "QUEST_ACCEPTED",
     "QUEST_TURNED_IN", "QUEST_REMOVED", "BAG_UPDATE_DELAYED", "ZONE_CHANGED_NEW_AREA",
+    "PLAYER_LEVEL_UP",  -- the level colors are relative to yours
 }) do
     driver:RegisterEvent(event)
 end

@@ -5,11 +5,11 @@
 local _, ns = ...
 local MEDIA, WHITE, BLUE, read = ns.MEDIA, ns.WHITE, ns.BLUE, ns.read
 
-local HEAD, TITLE_H, ROW_H, ROW_GAP, BLOCK_GAP, ITEM = 26, 22, 15, 3, 9, 22
-local READY_H, READY_GAP, INDENT = 18, 1, 12
+local HEAD, TITLE_H, ROW_H, ROW_GAP, BLOCK_GAP, ITEM = 20, 17, 12, 2, 7, 17
+local READY_H, READY_GAP, INDENT = 14, 1, 10
 local GOAL = { 0.74, 0.78, 0.85 }  -- goals are greyer and smaller than quest names
 local LEAVE, ENTER, FADED = 0.7, 0.35, 0.35
-local REGION_H = 15
+local REGION_H = 12
 local FARTHER = 1.35  -- a quest folds this much farther out than it unfolds
 local BUSY = 90       -- seconds a quest stays open after it last moved on
 
@@ -50,14 +50,14 @@ shade:SetPoint("BOTTOMRIGHT", 12, -4)
 -- Clear on the left, darker toward the screen's edge.
 shade:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0), CreateColor(0, 0, 0, 0.45))
 
-local heading = fontString(holder, 12)
-heading:SetPoint("TOPLEFT", 0, -3)
+local heading = fontString(holder, 9)
+heading:SetPoint("TOPLEFT", 0, -2)
 heading:SetTextColor(0.78, 0.8, 0.84)
 heading:SetText("Quests")
 
 local rule = solid(holder, "ARTWORK")
-rule:SetPoint("TOPLEFT", 0, -20)
-rule:SetPoint("TOPRIGHT", 0, -20)
+rule:SetPoint("TOPLEFT", 0, -15)
+rule:SetPoint("TOPRIGHT", 0, -15)
 rule:SetHeight(1)
 rule:SetVertexColor(1, 1, 1, 0.5)
 
@@ -189,15 +189,15 @@ local function buildBlock(questID)
     local b = CreateFrame("Button", nil, holder)
     b.questID, b.rows = questID, {}
     b.born = GetTime()
-    b.title = fontString(b, 15)
-    b.note = fontString(b, 10, "RIGHT")
+    b.title = fontString(b, 11)
+    b.note = fontString(b, 8, "RIGHT")
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     b:SetScript("OnClick", onClick)
     -- Folds or unfolds the goals by hand.
     b.fold = CreateFrame("Button", nil, b)
-    b.fold:SetSize(12, 16)
-    b.fold:SetPoint("TOPLEFT", -12, -2)
-    b.fold.sign = fontString(b.fold, 13)
+    b.fold:SetSize(12, 12)
+    b.fold:SetPoint("TOPLEFT", -12, -1)
+    b.fold.sign = fontString(b.fold, 10)
     b.fold.sign:SetPoint("CENTER")
     b.fold.sign:SetTextColor(GOAL[1], GOAL[2], GOAL[3])
     b.fold:SetScript("OnClick", function() tracker.toggle(b.questID) end)
@@ -210,8 +210,8 @@ local function buildRow(b)
     row.back:SetVertexColor(0, 0, 0, 0.35)
     row.fill = solid(b, "BORDER")
     row.flash = solid(b, "ARTWORK")
-    row.label = fontString(b, 11)
-    row.count = fontString(b, 11, "RIGHT")
+    row.label = fontString(b, 8)
+    row.count = fontString(b, 8, "RIGHT")
     return row
 end
 
@@ -219,6 +219,17 @@ local function showRow(row, shown)
     for _, part in pairs({ row.back, row.fill, row.flash, row.label, row.count }) do
         part:SetShown(shown)
     end
+end
+
+-- The quest's name behind its level in brackets. The level takes the game's
+-- difficulty color for your own level: red, orange, yellow, green or grey.
+local function titleText(q)
+    local title, level = q.title or "", q.level
+    if not level or level <= 0 then return title end
+    local color = GetQuestDifficultyColor and GetQuestDifficultyColor(level)
+    if not color then return ("[%d] %s"):format(level, title) end
+    return ("|cff%02x%02x%02x[%d]|r %s"):format(math.floor(color.r * 255 + 0.5),
+        math.floor(color.g * 255 + 0.5), math.floor(color.b * 255 + 0.5), level, title)
 end
 
 -- Puts a quest's text and bars into its block and notes its height.
@@ -230,9 +241,9 @@ local function fill(b, q, width)
     b.fold.sign:SetText(collapsed and "+" or "-")
     local room = width - (b.item and ITEM + 6 or 0)
     b.title:ClearAllPoints()
-    b.title:SetPoint("TOPLEFT", 0, short and -2 or -3)
-    b.title:SetWidth(room - (short and 46 or 0))
-    b.title:SetText(q.title or "")
+    b.title:SetPoint("TOPLEFT", 0, short and -1 or -2)
+    b.title:SetWidth(room - (short and 36 or 0))
+    b.title:SetText(titleText(q))
     if ready then
         b.title:SetTextColor(BLUE[1], BLUE[2], BLUE[3])
     else
@@ -258,8 +269,8 @@ local function fill(b, q, width)
                 row.fill:SetVertexColor(color[1], color[2], color[3], 0.25)
                 row.flash:SetVertexColor(color[1], color[2], color[3], 0)
                 row.changed, row.color = o.changed, color
-                row.label:SetPoint("TOPLEFT", INDENT + 4, y - 2)
-                row.label:SetWidth(width - INDENT - 54)
+                row.label:SetPoint("TOPLEFT", INDENT + 3, y - 2)
+                row.label:SetWidth(width - INDENT - 42)
                 row.label:SetText(o.label)
                 row.label:SetTextColor(color[1], color[2], color[3])
                 row.count:SetPoint("TOPRIGHT", b, "TOPLEFT", width - 2, y - 2)
@@ -290,7 +301,7 @@ local function fill(b, q, width)
         b.note:SetText(tag)
         b.note:SetTextColor(color[1], color[2], color[3])
         b.note:ClearAllPoints()
-        b.note:SetPoint("TOPRIGHT", b, "TOPLEFT", room - 2, -5)
+        b.note:SetPoint("TOPRIGHT", b, "TOPLEFT", room - 2, -3)
         b.note:Show()
         height = READY_H
     else
@@ -303,7 +314,7 @@ end
 local function heading(i)
     local fs = headings[i]
     if not fs then
-        fs = fontString(holder, 10)
+        fs = fontString(holder, 8)
         fs:SetTextColor(0.6, 0.68, 0.8)
         headings[i] = fs
     end
@@ -314,7 +325,7 @@ end
 -- leaving. b.top is where a block will be once they have, which is where its
 -- item button belongs.
 local function place(now)
-    local y, settled = HEAD + 4, HEAD + 4
+    local y, settled = HEAD + 3, HEAD + 3
     moving = false
     for i = #order, 1, -1 do
         local b = order[i]

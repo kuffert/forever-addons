@@ -10,11 +10,11 @@ const STEP = 0.04;
 
 run(`
 W.log = {
-  { id = 1, title = "Thinning the Pack", objectives = { { "Timber Wolf slain", 6, 8 } } },
-  { id = 2, title = "A Tool for the Job", item = 777, objectives = { { "Burrow collapsed", 1, 4 }, { "Miner's pick", 1, 1 } } },
-  { id = 3, title = "Supplies Gone Missing", region = "The Barrens", objectives = { { "Stolen crate", 2, 6 } } },
-  { id = 6, title = "Lost in the Oasis", region = "The Barrens", objectives = { { "Satchel found", 0, 1 }, { "Scout rescued", 0, 1 } } },
-  { id = 5, title = "Report to the Outpost", complete = true, objectives = { { "Report delivered", 1, 1 } } },
+  { id = 1, level = 10, title = "Thinning the Pack", objectives = { { "Timber Wolf slain", 6, 8 } } },
+  { id = 2, level = 12, title = "A Tool for the Job", item = 777, objectives = { { "Burrow collapsed", 1, 4 }, { "Miner's pick", 1, 1 } } },
+  { id = 3, level = 15, title = "Supplies Gone Missing", region = "The Barrens", objectives = { { "Stolen crate", 2, 6 } } },
+  { id = 6, level = 18, title = "Lost in the Oasis", region = "The Barrens", objectives = { { "Satchel found", 0, 1 }, { "Scout rescued", 0, 1 } } },
+  { id = 5, level = 4, title = "Report to the Outpost", complete = true, objectives = { { "Report delivered", 1, 1 } } },
 }
 W.watched = { 2, 3, 1, 5, 6 }
 W.dist = { [2] = 80, [3] = 900, [6] = 1200 }
@@ -28,7 +28,7 @@ const script = [
   [8.0, "Two quick updates merge", step(3, 1, 3)],
   [8.8, "", step(3, 1, 4)],
   [11.6, "Turned in", `fire("QUEST_TURNED_IN", 1); table.remove(W.log, 1); table.remove(W.watched, 3); fire("QUEST_REMOVED", 1); fire("QUEST_WATCH_LIST_CHANGED")`],
-  [15.2, "New quest", `W.log[#W.log+1] = { id = 4, title = "Word from Afar", objectives = { { "Letter delivered", 0, 1 } } }; W.watched[#W.watched+1] = 4; fire("QUEST_ACCEPTED", 4)`],
+  [15.2, "New quest", `W.log[#W.log+1] = { id = 4, level = 13, title = "Word from Afar", objectives = { { "Letter delivered", 0, 1 } } }; W.watched[#W.watched+1] = 4; fire("QUEST_ACCEPTED", 4)`],
   [16.6, "Walking to another quest", `W.dist[2] = 800; W.dist[3] = 120`],
   [18.6, "Combat: the list fades", `W.combat = true; fire("PLAYER_REGEN_DISABLED"); ` + step(1, 1, 2)],
   [21.4, "", `W.combat = false; fire("PLAYER_REGEN_ENABLED")`],
@@ -94,9 +94,12 @@ function draw(t) {
       g.font = "600 " + size + "px 'Friz Quadrata TT', 'Palatino Linotype', serif";
       g.textAlign = align === 0 ? "left" : align === 1 ? "right" : "center";
       g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,.85)";
-      let s = text;
+      let s = text, tag = "", tint;
+      const code = /^\\|cff([0-9a-f]{6})(.*?)\\|r/.exec(s);
+      if (code) { tint = "#" + code[1]; tag = code[2]; s = tag + s.slice(code[0].length); }
       if (width > 0) while (s.length > 1 && g.measureText(s).width > width) s = s.slice(0, -2) + "\\u2026";
       g.strokeText(s, x, y); g.fillStyle = rgb(r, gr, b, 1); g.fillText(s, x, y);
+      if (tag) { g.fillStyle = tint; g.fillText(tag, x, y); }
     } else {
       const [file, x, y, w, h, r, gr, b, a, r2, g2, b2, a2, add] = d;
       if (add) g.globalCompositeOperation = "lighter";

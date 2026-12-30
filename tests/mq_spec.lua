@@ -80,7 +80,7 @@ b.scripts.OnClick(b)
 check(W.completed == 1, "auto-complete quest offers completion")
 
 -- Ready quests take one line.
-check(button(1).h == 18 and button(2).h > 40, "ready quest is one line")
+check(button(1).h == 14 and button(2).h > 30, "ready quest is one line")
 check(texts()("Turn in"), "with a tag")
 
 -- Right-click: the game's menu.
@@ -189,6 +189,13 @@ check(texts()("Barrens") and texts()("Durotar") and y(5) > y(4), "your region fi
 W.zone = "Barrens"; fire("ZONE_CHANGED_NEW_AREA"); tick(1)
 check(y(4) > y(5), "order follows you")
 W.zone = nil
+
+-- Levels: before the name, in the color for how hard the quest is for you.
+W.log[1].level, W.log[2].level = 17, 12; log(); tick(0.1)
+check(texts()("|cffff1a1a[17]|r Far Fields") and texts()("|cffffd100[12]|r Near Home"), "level in its difficulty color")
+W.level = 20; fire("PLAYER_LEVEL_UP", 20); tick(0.1)
+check(texts()("|cff40bf40[17]|r Far Fields") and texts()("|cff808080[12]|r Near Home"), "colors follow your level")
+W.level = nil
 
 SlashCmdList.MINIQ("debug")
 SlashCmdList.MINIQ("test"); tick(1)

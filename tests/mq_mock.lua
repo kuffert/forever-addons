@@ -128,12 +128,21 @@ end
 local function entry(id)
   for i, q in ipairs(listing()) do if q.id == id then return q, i end end
 end
+-- The game's difficulty colors, for a player of W.level.
+function GetQuestDifficultyColor(level)
+  local d = level - (W.level or 12)
+  if d >= 5 then return { r = 1, g = 0.1, b = 0.1 } end
+  if d >= 3 then return { r = 1, g = 0.5, b = 0.25 } end
+  if d >= -2 then return { r = 1, g = 0.82, b = 0 } end
+  if d >= -6 then return { r = 0.25, g = 0.75, b = 0.25 } end
+  return { r = 0.5, g = 0.5, b = 0.5 }
+end
 function GetRealZoneText() return W.zone or "Durotar" end
 C_Minimap = { IsInsideQuestBlob = function(id) return W.inside[id] or false end }
 C_QuestLog = {
   GetNumQuestLogEntries = function() return #listing() end,
   GetDistanceSqToQuest = function(id) if W.dist[id] then return W.dist[id] ^ 2, true end end,
-  GetInfo = function(i) local q = listing()[i]; if q and q.header then return { isHeader = true, title = q.header } end; return q and { questID = q.id, title = q.title, isAutoComplete = q.auto } end,
+  GetInfo = function(i) local q = listing()[i]; if q and q.header then return { isHeader = true, title = q.header } end; return q and { questID = q.id, title = q.title, level = q.level, isAutoComplete = q.auto } end,
   IsComplete = function(id) local q = entry(id); return q and q.complete or false end,
   IsFailed = function(id) local q = entry(id); return q and q.failed or false end,
   GetQuestObjectives = function(id)
