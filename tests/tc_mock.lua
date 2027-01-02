@@ -23,7 +23,8 @@ end
 function CreateFrame(kind,name,parent,tpl)
   local f=obj(); FRAMES[#FRAMES+1]=f
   if kind=="AuraContainer" then W.containers[#W.containers+1]=f
-    f.AddAuraSlot=function(s,key,filter,o) assert(filter=="HELPFUL"); s.ids=o.candidateFilters.includeSpellIDs; o.initializeFrame(obj()) end end
+    f.SetUnit=function(s,u) s.unit=u end; f.UpdateAllAuras=function(s) if s.unit=="target" then W.target[s]=(W.target[s] or 0)+1 end end
+    f.AddAuraSlot=function(s,key,filter,o) assert(filter=="HELPFUL" or filter=="HARMFUL|PLAYER"); s.ids=o.candidateFilters.includeSpellIDs; o.initializeFrame(obj()) end end
   return f
 end
 UIParent=obj(); SlashCmdList={}; math.rad=math.rad
@@ -37,9 +38,12 @@ function UnitPosition() if not W.pos then return nil end return W.pos[1],W.pos[2
 NAMES={[8075]="Strength of Earth Totem",[3599]="Searing Totem",[5394]="Healing Stream Totem",[36936]="Totemic Recall",[8227]="Flametongue Totem",[8512]="Windfury Totem",[66842]="Call of the Elements"}
 NAMES[17364]="Stormstrike"
 W.ss={known=true, active=false, gcd=false}
+W.nova={known=false, active=false, gcd=false}; NAMES[408343]="Fire Nova"
+W.shock={known=false, active=false, gcd=false}; NAMES[8042]="Earth Shock"; NAMES[8050]="Flame Shock"; NAMES[8056]="Frost Shock"
+W.target={}
 C_Spell={GetSpellName=function(id) return NAMES[id] end, GetSpellDescription=function() return "" end,
-  GetSpellInfo=function(n) if n=="Stormstrike" and W.ss.known then return {spellID=17364} end end,
-  GetSpellCooldown=function() return {isActive=W.ss.active, isOnGCD=W.ss.gcd} end,
+  GetSpellInfo=function(n) if n=="Earth Shock" and W.shock.known then return {spellID=8042} end if n=="Fire Nova" and W.nova.known then return {spellID=408343} end if n=="Stormstrike" and W.ss.known then return {spellID=17364} end end,
+  GetSpellCooldown=function(id) local s=id==408343 and W.nova or id==8042 and W.shock or W.ss return {isActive=s.active, isOnGCD=s.gcd} end,
   GetSpellCooldownDuration=function() return {} end}
 C_Secrets={ShouldSpellAuraBeSecret=function() return W.combat end}
 C_UnitAuras={GetPlayerAuraBySpellID=function(id) return W.auras[id] end}

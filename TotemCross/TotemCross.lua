@@ -123,7 +123,8 @@ local function animate(elapsed)
     -- Full strength in combat, and while testing or moving it.
     local editing = testing or unlocked or ns.preview or (ns.storm and ns.storm.busy())
         or (ns.maelstrom and ns.maelstrom.busy() or ns.discharge.busy())
-        or (ns.windfury and ns.windfury.busy())
+        or (ns.windfury and ns.windfury.busy()) or ns.nova.busy()
+        or ns.shocks.busy() or ns.debuff.busy()
     local goal = (InCombatLockdown() or editing) and 1 or IDLE_ALPHA
     -- The settings window's Play shows the form as it really looks.
     local asWolf = ns.wolf.on() and (not editing or ns.wolf.demoing())
@@ -666,6 +667,8 @@ local function render()
     if testing then wolfShown = math.floor(now / 1.5) % 4 >= 2 end
     ns.wolf.set(wolfShown)
     if not testing then ns.storm.read() end
+    ns.nova.read()
+    ns.shocks.read()
     ns.maelstrom.read()
     cross:SetShown(isShaman or testing or unlocked or ns.preview or false)
 end
@@ -685,6 +688,9 @@ local function onCast(spellID)
     -- A proc, not a cast: it spends and teaches nothing.
     if ns.windfury.succeeded(spellID, name) then return end
     ns.maelstrom.cast(name)
+    ns.procs.cast(name)
+    if ns.nova.cast(spellID, name) then return end
+    if ns.shocks.cast(spellID, name) then return end
     if name == "Stormstrike" then
         ns.storm.cast(spellID)
         return
@@ -749,7 +755,8 @@ local since = 0
 -- Put every circle where the effects now want it.
 local function moveCircles()
     ns.storm.update(testing,
-        ns.windfury.step(testing, ns.discharge.step(testing, ns.maelstrom.step(testing))))
+        ns.shocks.step(testing,
+            ns.windfury.step(testing, ns.discharge.step(testing, ns.maelstrom.step(testing)))))
 end
 
 driver:SetScript("OnUpdate", function(_, elapsed)
@@ -759,6 +766,10 @@ driver:SetScript("OnUpdate", function(_, elapsed)
         ns.maelstrom.draw()
         ns.discharge.draw()
         ns.windfury.draw()
+        ns.shocks.draw()
+        ns.debuff.update(testing)
+        ns.procs.update(testing, unlocked)
+        ns.nova.update(testing, dots[1].state ~= "bare")
         ns.wolf.draw()
     end
     since = since + elapsed
@@ -821,6 +832,18 @@ function ns.windfurySettings()
     return db and db.windfury
 end
 
+function ns.shockSettings()
+    return db and db.shocks
+end
+
+function ns.debuffSettings()
+    return db and db.debuff
+end
+
+function ns.novaSettings()
+    return db and db.nova
+end
+
 function ns.stormSettings()
     return db and db.storm
 end
@@ -845,6 +868,7 @@ driver:RegisterEvent("PLAYER_TOTEM_UPDATE")
 driver:RegisterEvent("PLAYER_REGEN_ENABLED")
 driver:RegisterEvent("PLAYER_REGEN_DISABLED")
 driver:RegisterEvent("PLAYER_DEAD")
+driver:RegisterEvent("PLAYER_TARGET_CHANGED")
 driver:RegisterEvent("SPELL_UPDATE_COOLDOWN")
 pcall(driver.RegisterEvent, driver, "PLAYER_SWING")
 pcall(driver.RegisterEvent, driver, "COMBAT_TEXT_UPDATE")
@@ -867,6 +891,8 @@ driver:SetScript("OnEvent", function(_, event, arg1, arg2, spellID, sentID, scho
         db.shieldIds = db.shieldIds or {} -- Lightning Shield spells you have cast
         db.shieldMax = db.shieldMax or 3  -- most charges seen
         for id in pairs(db.shieldIds) do learnShieldId(id) end
+        db.procs = db.procs or {}
+        ns.procs.init(db.procs, cross)
         db.storm = db.storm or {}
         ns.storm.init(db.storm, cross, widgets())
         db.maelstrom = db.maelstrom or {}
@@ -875,11 +901,20 @@ driver:SetScript("OnEvent", function(_, event, arg1, arg2, spellID, sentID, scho
         ns.discharge.init(db.discharge, cross, widgets())
         db.windfury = db.windfury or {}
         ns.windfury.init(db.windfury, cross, widgets())
+        db.nova = db.nova or {}
+        ns.nova.init(db.nova, cross, dots[1])
+        db.shocks = db.shocks or {}
+        ns.shocks.init(db.shocks, cross, widgets(),
+            { fire = dots[1], earth = dots[2], water = dots[3], air = dots[4] })
+        db.debuff = db.debuff or {}
+        ns.debuff.init(db.debuff, cross, dots[2])
         db.wolf = db.wolf or {}
         ns.wolf.init(db.wolf, cross, widgets(), (RADIUS + SHIELD_Y) / 3)
         applyPlacement()
     elseif not db then
         return
+    elseif event == "PLAYER_TARGET_CHANGED" then
+        ns.debuff.retarget()
     elseif event == "UNIT_COMBAT" then
         -- unit, action, flags, amount, school
         ns.discharge.hit(arg1, arg2, school)
@@ -908,6 +943,8 @@ driver:SetScript("OnEvent", function(_, event, arg1, arg2, spellID, sentID, scho
         ns.windfury.swing(arg1, arg2)
     elseif event == "SPELL_UPDATE_COOLDOWN" then
         ns.storm.read(true)
+        ns.nova.read(true)
+        ns.shocks.read(true)
     elseif event == "PLAYER_DEAD" then
         wipe(active)
     else
@@ -985,6 +1022,9 @@ local function debugReport()
     say(ns.maelstrom.describe())
     say(ns.discharge.describe())
     say(ns.windfury.describe())
+    say(ns.nova.describe())
+    say(ns.shocks.describe())
+    say(ns.debuff.describe())
     if ns.containerError then say("aura display failed: " .. ns.containerError) end
     db.report = lines -- also saved to disk at the next /reload or logout
     showCopyWindow(table.concat(lines, "\n"))
@@ -993,7 +1033,7 @@ end
 local function setUnlocked(value)
     unlocked = value
     cross:EnableMouse(value)
-    say(value and "unlocked. Drag the cross, then /tc lock." or "locked.")
+    say(value and "unlocked. Drag the cross or the proc widgets, then /tc lock." or "locked.")
 end
 
 SLASH_TOTEMCROSS1 = "/totemcross"
@@ -1017,11 +1057,13 @@ SlashCmdList.TOTEMCROSS = function(input)
         db.point, db.x, db.y, db.scale = DEFAULTS.point, DEFAULTS.x, DEFAULTS.y, DEFAULTS.scale
         applyPlacement()
         say("position and size reset.")
+    elseif command == "widgets" then
+        ns.openProcOptions()
     elseif command == "debug" then
         debugReport()
     elseif command == "" or command == "options" then
         ns.openOptions()
     else
-        say("/tc (settings) | test | unlock | lock | scale 50-300 | reset | debug")
+        say("/tc (settings) | widgets | test | unlock | lock | scale 50-300 | reset | debug")
     end
 end

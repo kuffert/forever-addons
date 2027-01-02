@@ -19,7 +19,7 @@ cast(8075); W.slots[2]={8075,T,300}; W.auras[8076]={}; tick(1); check(state(2)==
 W.auras[8076]=nil; tick(1); check(state(2)=="empty","buff lost -> empty even though near")
 -- combat: buffs and totem info hidden
 W.combat=true; W.hidden=true; tick(.3); W.pos={0,0}; check(state(2)=="full","combat with position: by distance"); W.pos=nil; tick(.3)
-local function totems() local r={} for _,f in ipairs(W.containers) do if not f.ids[324] then r[#r+1]=f end end return r end
+local function totems() local r={} for _,f in ipairs(W.containers) do if not f.ids[324] and not f.ids[17364] then r[#r+1]=f end end return r end
 check(state(2)=="empty" and #totems()==1 and totems()[1].shown, "combat: aura display over empty dot")
 check(totems()[1].ids[8076], "display watches the buff")
 W.pos={0,0}; cast(3599); tick(.3); check(state(1)=="full","combat: searing from own cast"); W.pos=nil; tick(.3)
@@ -318,4 +318,78 @@ do
   NS.wolf.try(); tick(1); check(NS.wolf.on(), "settings Play enters the form")
   tick(4); check(not NS.wolf.on(), "and leaves it again")
   NAMES[2645]="Ghost Wolf"; W.combat=true; W.form=1; tick(2); W.form=SEC; tick(1); check(NS.wolf.on(), "hidden form keeps the wolf"); W.form=0; W.combat=false; tick(1)
+end
+
+-- Proc widgets: Maelstrom at five and Stormstrike ready, away from the cross
+do
+  local P=NS.procs
+  local function ss(active) W.ss.active,W.ss.gcd=active,false; fire("SPELL_UPDATE_COOLDOWN") end
+  local function stacks(n) W.auras[777]=n and {applications=n} or nil; W.auras[408498]=W.auras[777]; fire("UNIT_AURA","player") end
+  W.combat=false; W.ss.known=true; TotemCrossDB.maelstrom.buffID=408498
+  stacks(5); ss(false); tick(1)
+  check(P.state("maelstrom")==nil and P.state("strike")==nil,"proc widgets: nothing out of combat")
+  W.combat=true; C_Secrets.ShouldSpellAuraBeSecret=function() return false end; tick(1)
+  check(P.state("maelstrom")=="lit" and P.state("strike")=="lit","both show in a fight")
+  cast(17364); tick(.1); check(P.state("strike")=="used" and P.state("maelstrom")=="lit","Stormstrike uses its own")
+  ss(true); tick(1); check(P.state("strike")==nil,"and it stays away while cooling")
+  cast(403); stacks(nil); tick(.1); check(P.state("maelstrom")=="used","Lightning Bolt uses the Maelstrom one")
+  tick(1); check(P.state("maelstrom")==nil,"and it ends")
+  stacks(4); tick(.5); cast(403); tick(.1); check(P.state("maelstrom")==nil,"no burst below five")
+  stacks(5); tick(.5); stacks(nil); cast(403); tick(.1); check(P.state("maelstrom")=="used","buff gone before the cast is reported")
+  tick(1); stacks(5); tick(.5); cast(421); NAMES[421]="Chain Lightning"; cast(421); stacks(nil); tick(.1)
+  check(P.state("maelstrom")==nil,"another spender just lets it fade")
+  TotemCrossDB.procs.maelstrom.enabled=false; stacks(5); tick(.5); check(P.state("maelstrom")==nil,"can be turned off")
+  TotemCrossDB.procs.maelstrom.enabled=true; TotemCrossDB.procs.maelstrom.burst=false; tick(.5); cast(403); tick(.1)
+  check(P.state("maelstrom")==nil,"the effect can be turned off")
+  TotemCrossDB.procs.maelstrom.burst=true; W.combat=false; tick(1)
+  check(P.state("maelstrom")==nil,"gone when the fight ends")
+  local before=#W.containers
+  C_Secrets.ShouldSpellAuraBeSecret=secrecy; stacks(nil); tick(1)
+  c("widgets"); tick(3); P.try("maelstrom"); P.try("strike"); tick(3); c("widgets"); tick(.5)
+  c("test"); tick(9); c("test"); c("unlock"); tick(1); c("lock"); tick(.5)
+  TotemCrossDB.procs.strike.x=200; P.apply(); P.reset("strike"); check(TotemCrossDB.procs.strike.x==90,"reset")
+  assert(not NS.containerError, NS.containerError)
+  check(true,"settings window, test mode and unlock run")
+end
+
+-- Fire Nova's rings round the fire totem
+do
+  local N=NS.nova
+  local function cd(active,gcd) W.nova.active,W.nova.gcd=active,gcd or false; fire("SPELL_UPDATE_COOLDOWN") end
+  W.combat=false; W.hidden=false; W.nova.known=true; W.slots={[1]={3599,T,55}}; cast(3599); fire("PLAYER_TOTEM_UPDATE",1); cd(false); tick(.5)
+  check(not N.showing(),"Fire Nova: no rings out of combat")
+  W.combat=true; tick(.3); check(N.showing(),"rings in a fight with a fire totem and the spell ready")
+  cd(true,true); tick(.3); check(N.showing(),"the global cooldown does not count")
+  cast(408343); tick(.1); check(not N.showing(),"casting it stops them, before the game says so")
+  tick(.6); cd(true); tick(.3); check(not N.showing(),"none while it cools")
+  W.nova.active=false; tick(.3); check(N.showing(),"back once the cooldown ends, with no event")
+  TotemCrossDB.nova.enabled=false; tick(.1); check(not N.showing(),"can be turned off")
+  TotemCrossDB.nova.enabled=true; cast(36936); W.slots={}; fire("PLAYER_TOTEM_UPDATE",1); tick(1)
+  check(not N.showing(),"none without a fire totem")
+  N.try(); tick(.1); check(N.showing(),"Play shows them"); tick(3.5); check(not N.showing(),"and it ends")
+  W.nova.known=false; IsPlayerSpell=function() return false end; cast(3599); tick(.3); check(not N.showing(),"none before the spell is learned"); IsPlayerSpell=nil
+  W.combat=false; tick(.3)
+end
+
+-- Shocks: the circles step out, and a cast strikes the middle
+do
+  local K=NS.shocks
+  local function cd(active,gcd) W.shock.active,W.shock.gcd=active,gcd or false; fire("SPELL_UPDATE_COOLDOWN") end
+  W.combat=false; W.shock.known=true; cd(false); tick(.5)
+  check(K.state()=="home","shocks: circles stay home out of combat")
+  W.combat=true; tick(1); check(K.state()=="out","they step out in a fight with shocks ready")
+  cd(true,true); tick(.3); check(K.state()=="out","the global cooldown does not count")
+  cast(8042); tick(.1); check(K.state()=="cast","a shock strikes the middle")
+  tick(1); cd(true); tick(.3); check(K.state()=="home","home while it cools")
+  W.shock.active=false; tick(.5); check(K.state()=="out","out again when the cooldown ends")
+  for _,id in ipairs{8050,8056} do cast(id); tick(1.2); tick(.5) end
+  TotemCrossDB.shocks.enabled=false; tick(.5); check(K.state()=="home","can be turned off")
+  TotemCrossDB.shocks.enabled=true; K.try(); tick(1); W.combat=false; tick(3); check(K.state()=="home","Play ends at home")
+  W.combat=true; W.target={}; fire("PLAYER_TARGET_CHANGED")
+  local n=0; for _ in pairs(W.target) do n=n+1 end
+  check(n==3,"a new target refreshes the three debuff displays")
+  NS.debuff.try(); tick(.5); tick(3); check(not NS.debuff.busy(),"debuff rings demo ends")
+  assert(NS.debuff.describe():find("display built",1,true), NS.debuff.describe())
+  W.combat=false; tick(.5); c("test"); tick(13); c("test"); tick(2); c("debug")
+  check(K.state()=="home","test mode runs the shocks and ends at home")
 end

@@ -463,6 +463,11 @@ function storm.cast(id)
     lockedUntil = now + CAST_LOCK
 end
 
+-- Known and off its cooldown, whether or not the ring is shown.
+function storm.isReady()
+    return db ~= nil and mode == "ready" and spellId() ~= nil
+end
+
 -- Showing it -----------------------------------------------------------------------
 
 -- kind is "ready", "cast" or "both" (ready, then cast).

@@ -5,15 +5,16 @@
 //   node preview_storm.js cast     casting it       -> out/storm_cast.jpg
 //   node preview_storm.js maelstrom  1 to 5 stacks, then the cast -> out/storm_maelstrom.jpg
 //   node preview_storm.js discharge  Lightning Shield firing      -> out/storm_discharge.jpg
+//   node preview_storm.js nova       Fire Nova ready             -> out/storm_nova.jpg
 //   node preview_storm.js windfury   a Windfury proc              -> out/storm_windfury.jpg
 process.chdir(__dirname);
 const fs = require("fs"), jpeg = require("jpeg-js");
 const { lua, lauxlib, lualib, to_luastring, to_jsstring } = require("fengari");
 
-const kind = ["cast", "maelstrom", "discharge", "windfury"].includes(process.argv[2]) ? process.argv[2] : "ready";
-const TIMES = kind === "windfury" ? [0.04, 0.1, 0.24, 0.36, 0.55] : kind === "discharge" ? [0.05, 0.12, 0.25, 0.4, 0.55] : kind === "cast" ? [0.06, 0.13, 0.2, 0.32, 0.8] : [0.08, 0.18, 0.3, 0.5, 1.6];
-const STYLES = kind === "windfury" ? ["cyclone", "gale", "both"] : kind === "maelstrom" ? ["stacks", "spend"] : kind === "discharge" ? ["lash", "orb", "ring"] : ["conduit", "thunderclap", "drums"];
-const CW = 440, CH = 400, ZOOM = 2, W = CW * TIMES.length, H = CH * STYLES.length;
+const kind = ["nova", "procs", "cast", "maelstrom", "discharge", "windfury"].includes(process.argv[2]) ? process.argv[2] : "ready";
+const TIMES = kind === "nova" ? [0.1, 0.35, 0.6, 0.85, 1.1] : kind === "procs" ? [0.12, 0.3, 1.2, 0.1, 0.3] : kind === "windfury" ? [0.04, 0.1, 0.24, 0.36, 0.55] : kind === "discharge" ? [0.05, 0.12, 0.25, 0.4, 0.55] : kind === "cast" ? [0.06, 0.13, 0.2, 0.32, 0.8] : [0.08, 0.18, 0.3, 0.5, 1.6];
+const STYLES = kind === "nova" ? ["rings"] : kind === "procs" ? ["own drawing", "game display"] : kind === "windfury" ? ["cyclone", "gale", "both"] : kind === "maelstrom" ? ["stacks", "spend"] : kind === "discharge" ? ["lash", "orb", "ring"] : ["conduit", "thunderclap", "drums"];
+const CW = kind === "procs" ? 640 : 440, CH = 400, ZOOM = 2, W = CW * TIMES.length, H = CH * STYLES.length;
 
 const L = lauxlib.luaL_newstate();
 lualib.luaL_openlibs(L);
@@ -30,6 +31,7 @@ const q = s => "[==[" + s + "]==]";
 
 run(fs.readFileSync("tc_mock.lua", "utf8"));
 // Frames and textures that remember what they were told.
+run(`CROSS_Y = ${kind === "procs" ? -180 : 0}`);
 run(`
 ALL = {}
 local order = 0
@@ -69,6 +71,7 @@ function methods:SetCooldownFromDurationObject() self.start, self.duration = T -
 function methods:SetVertexColor(r, g, b) self.color = { r, g, b, 1 } end
 function methods:SetColorTexture(r, g, b, a) self.color = { r, g, b, a or 1 } end
 function methods:SetRotation(r) self.rot = r end
+function methods:SetTexCoord(a, b) self.flip = a > b end
 function methods:SetThickness(t) self.thickness = t end
 function methods:SetStartPoint(_, anchor, x, y) self.anchor, self.ax, self.ay = anchor, x, y end
 function methods:SetEndPoint(_, anchor, x, y) self.banchor, self.bx, self.by = anchor, x, y end
@@ -99,6 +102,7 @@ local function unmasked(o)
 end
 function CreateFrame(kind, name, parent)
   local f = new(kind, parent)
+  f.name = name
   f.level = parent and (parent.level or 0) + 1 or 0
   if kind == "AuraContainer" then f.shown = false; f.AddAuraSlot = function(_, key, _, o)
     if key == "maelstrom" then f.shown = true; o.initializeFrame(CreateFrame("Button", nil, f)) end end end
@@ -117,6 +121,8 @@ local function effective(o, key)
 end
 local function centre(o)
   if o.all then return centre(o.all) end
+  if o.name == "TotemCrossFrame" then return 0, CROSS_Y end
+  if o.anchor == UIParent and o.name and o.name:find("^TotemCrossProc") then return o.x * o.scale, o.y * o.scale end
   if not o.anchor or o.anchor == UIParent then return 0, 0 end
   local x, y = centre(o.anchor)
   local s = effective(o, "scale")
@@ -157,15 +163,15 @@ function dump()
     elseif o.file then
       local x, y = centre(o)
       local part = 1
-      if o.kind == "Cooldown" then part = math.min(1, (T - o.start) / o.duration) end
+      if o.kind == "Cooldown" then part = o.start and math.min(1, (T - o.start) / o.duration) or 0 end
       -- Pieces parked far off lie outside their mask.
-      if not (o.mask and x > 1000) then out[#out + 1] = table.concat({ o.file:match("[^\\\\]+$"), x, y, width(o), r, g, b, alpha, o.rot, part }, " ") end
+      if not (o.mask and x > 1000) then out[#out + 1] = table.concat({ o.file:match("[^\\\\]+$"), x, y, width(o), r, g, b, alpha, o.rot, part, o.flip and 1 or 0 }, " ") end
     end
   end
   return table.concat(out, "\\n")
 end
 `);
-for (const f of ["Data.lua", "TotemCross.lua", "Storm.lua", "Maelstrom.lua", "Discharge.lua", "Windfury.lua", "Wolf.lua", "Options.lua"]) {
+for (const f of ["Data.lua", "TotemCross.lua", "Cooldown.lua","Storm.lua", "Maelstrom.lua", "Discharge.lua", "Windfury.lua", "Wolf.lua", "Procs.lua","FireNova.lua","Shocks.lua","StrikeDebuff.lua", "Options.lua", "ProcsOptions.lua"]) {
   run(`assert(load(${q(fs.readFileSync("../TotemCross/" + f, "utf8"))},"@${f}"))("TotemCross",NS)`);
 }
 run(`
@@ -185,6 +191,37 @@ W.imbue = 5
 W.combat = true
 tick(1)
 `);
+
+// procs --frames <file>: the proc widgets through a short fight, the cross under
+// them, for an animated page.
+if (kind === "procs" && process.argv[3] === "--frames") {
+  const list = [];
+  const film = seconds => {
+    for (let i = 0; i < Math.round(seconds / 0.04); i++) {
+      list.push(run("tick(0.04) return dump()").split("\n").map(row => row.split(" ").map(v => isNaN(v) ? v.replace(".tga", "") : +(+v).toFixed(2))));
+    }
+  };
+  const gain = n => run(`STACKS = ${n}; W.auras[408498] = { applications = ${n} }
+    fire("UNIT_AURA", "player", { ${n === 1 ? "addedAuras" : "updatedAuraInstanceIDs"} = { 7 } }); fire("PLAYER_SWING", 3, 0)`);
+  run(`NAMES[403] = "Lightning Bolt"; W.combat = false; TotemCrossDB.maelstrom.buffID = 408498; W.auras[408498] = nil
+    C_Secrets.ShouldSpellAuraBeSecret = function(id) return id == 408498 and W.combat end
+    W.ss.active = false; fire("PLAYER_REGEN_ENABLED"); fire("SPELL_UPDATE_COOLDOWN"); tick(2)`);
+  film(0.6);
+  run('fire("PLAYER_REGEN_DISABLED") W.combat = true');
+  film(0.6);
+  for (let n = 1; n <= 5; n++) { gain(n); film(n === 5 ? 1.4 : 0.4); }
+  run('W.ss.active = true; fire("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 17364); fire("SPELL_UPDATE_COOLDOWN")');
+  film(1.3);
+  run(`STACKS = 0; W.auras[408498] = nil; fire("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 403)
+    fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 7 } })`);
+  film(1.2);
+  run('W.ss.active = false; fire("SPELL_UPDATE_COOLDOWN")');
+  film(1.2);
+  run('W.combat = false; fire("PLAYER_REGEN_ENABLED")');
+  film(0.8);
+  fs.writeFileSync(process.argv[4], JSON.stringify(list));
+  process.exit(0);
+}
 
 // --frames <file> rest|fight: every frame of 1 to 5 stacks and the cast that spends
 // them, drawn by the addon (rest) or through the game's display (fight). The same
@@ -221,7 +258,7 @@ function each(cell, x0, y0, x1, y1, fn) {
   for (let Y = Math.max(cell[1], Math.floor(y0)); Y < Math.min(cell[1] + CH, Math.ceil(y1)); Y++)
     for (let X = Math.max(cell[0], Math.floor(x0)); X < Math.min(cell[0] + CW, Math.ceil(x1)); X++) fn(X, Y);
 }
-function sprite(cell, file, cx, cy, d, col, al, rot, part) {
+function sprite(cell, file, cx, cy, d, col, al, rot, part, flip) {
   const t = load(file), half = d * 0.75;
   each(cell, cx - half, cy - half, cx + half, cy + half, (X, Y) => {
     const dx = X + 0.5 - cx, dy = cy - Y - 0.5;
@@ -229,7 +266,7 @@ function sprite(cell, file, cx, cy, d, col, al, rot, part) {
     if (part < 1 && ((Math.atan2(dx, dy) / (2 * Math.PI)) + 1) % 1 > part) return;
     const u = (Math.cos(rot) * dx + Math.sin(rot) * dy) / d + 0.5, v = (-Math.sin(rot) * dx + Math.cos(rot) * dy) / d + 0.5; // TGA rows run bottom up
     if (u < 0 || u >= 1 || v < 0 || v >= 1) return;
-    const a = t.p[((v * t.s | 0) * t.s + (u * t.s | 0)) * 4 + 3] / 255 * al;
+    const a = t.p[((v * t.s | 0) * t.s + ((flip ? 1 - u : u) * t.s | 0)) * 4 + 3] / 255 * al;
     if (a > 0) paint(X, Y, col, a);
   });
 }
@@ -243,7 +280,17 @@ function line(cell, ax, ay, bx, by, w, col, al) {
 
 STYLES.forEach((style, row) => {
   TIMES.forEach((at, col) => {
-    run(kind === "maelstrom" ? `
+    run(kind === "nova" ? `
+      W.nova.known = true; W.nova.active = false; TotemCrossDB.procs.strike.enabled = false; tick(2 + ${at})
+    ` : kind === "procs" ? `
+      NAMES[403] = "Lightning Bolt"; W.combat = false; TotemCrossDB.maelstrom.buffID = 408498; W.auras[408498] = nil
+      C_Secrets.ShouldSpellAuraBeSecret = function() return ${row === 1} and W.combat end
+      W.ss.active = false; tick(2); fire("PLAYER_REGEN_ENABLED"); fire("SPELL_UPDATE_COOLDOWN"); tick(1)
+      STACKS = 5; W.auras[408498] = { applications = 5 }; fire("UNIT_AURA", "player"); tick(0.1)
+      ${row ? 'fire("PLAYER_REGEN_DISABLED")' : ""} W.combat = true
+      ${row ? `for n = 1, 5 do fire("UNIT_AURA", "player", { [n == 1 and "addedAuras" or "updatedAuraInstanceIDs"] = { 7 } }); fire("PLAYER_SWING", 3, 0); if n < 5 then tick(0.3) end end` : ""}
+      ${col < 3 ? `tick(${at})` : `tick(1.5); STACKS = 0; W.auras[408498] = nil; fire("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 403); fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 7 } }); W.ss.active = true; fire("UNIT_SPELLCAST_SUCCEEDED", "player", "g", 17364); fire("SPELL_UPDATE_COOLDOWN"); tick(${at})`}
+    ` : kind === "maelstrom" ? `
       NAMES[403] = "Lightning Bolt"; W.combat = true; C_Secrets.ShouldSpellAuraBeSecret = function() return false end; W.auras[408498] = nil; tick(2)
       for n = 1, ${row ? 5 : col + 1} do W.auras[408498] = { applications = n }; tick(0.5) end
       tick(1)
@@ -269,6 +316,8 @@ STYLES.forEach((style, row) => {
       tick(${at})
     `);
     const cell = [col * CW, row * CH], cx = cell[0] + CW / 2, cy = cell[1] + CH / 2;
+    // The proc widgets stand apart: leave the cross, in the middle, out of their sheet.
+    if (kind === "procs") run("TotemCrossFrame = nil; for _, f in ipairs(ALL) do if f.name == 'TotemCrossFrame' then f.shown = false end end");
     for (const item of run("return dump()").split("\n")) {
       const [name, ...v] = item.split(" ");
       const n = v.map(Number);
@@ -276,8 +325,8 @@ STYLES.forEach((style, row) => {
         const [ax, ay, bx, by, w, r, g, b, al] = n;
         line(cell, cx + ax * ZOOM, cy - ay * ZOOM, cx + bx * ZOOM, cy - by * ZOOM, w * ZOOM, [r, g, b], al);
       } else {
-        const [x, y, size, r, g, b, al, rot, part] = n;
-        sprite(cell, name, cx + x * ZOOM, cy - y * ZOOM, size * ZOOM, [r, g, b], Math.min(1, al), rot, part);
+        const [x, y, size, r, g, b, al, rot, part, flip] = n;
+        sprite(cell, name, cx + x * ZOOM, cy - y * ZOOM, size * ZOOM, [r, g, b], Math.min(1, al), rot, part, flip);
       }
     }
   });

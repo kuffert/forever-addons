@@ -135,6 +135,35 @@ writeTga("hammeredge.tga", (r, y, x) => haftEdge(x, y) || headEdge(x, y), 128);
 writeTga("hammerhaft.tga", (r, y, x) => haft(x, y) && !headEdge(x, y), 128);
 writeTga("hammerhead.tga", (r, y, x) => hammerHead(x, y), 128);
 
+// Proc widgets: the short arc under each icon, drawn from its lower end up in
+// steps. The picture is 64 units square with its middle 10 right of the icon and
+// 27 below it; Procs.lua mirrors it for the right-hand widget. parc is the arc
+// and its soft edge, parcin the thin line inside it.
+const ARC_STEPS = 8;
+const arcBand = (radius, width, from, to) => (x, y) => {
+  const dx = x * 32 - 60, dy = y * 32 - 25; // from the arc's middle, in units
+  const turn = (Math.atan2(dx, dy) / (2 * Math.PI) + 1) % 1; // clockwise from the top
+  return turn >= from && turn <= to && Math.abs(Math.hypot(dx, dy) - radius) <= width / 2;
+};
+for (let k = 1; k <= ARC_STEPS; k++) {
+  const from = 0.625, to = from + (0.125 * k) / ARC_STEPS, inset = (to - from) * 0.15;
+  const core = arcBand(70, 4, from, to), soft = arcBand(70, 11, from, to);
+  const inner = arcBand(65, 1.4, from + inset, to - inset);
+  writeTga(`parc${k}.tga`, (r, y, x) => (core(x, y) ? 1 : soft(x, y) ? 0.25 : 0), 128);
+  writeTga(`parcin${k}.tga`, (r, y, x) => inner(x, y), 128);
+}
+
+// Storm Brand's mark, the same shape as CastRing's brand.tga.
+const polar = (radius, angle) => [radius * Math.cos(angle), radius * Math.sin(angle)];
+const brand = [(x, y) => bolt(x / 0.72, y / 0.72)];
+for (let i = 0; i < 3; i++) {
+  const a = Math.PI / 2 + (i * 2 * Math.PI) / 3;
+  const side = (radius, off) => polar(radius, a + off);
+  brand.push(polygon([side(0.34, 0), side(0.62, 0.24), side(0.92, 0), side(0.62, -0.24)]));
+  brand.push(stroke([0, 1, 2, 3, 4].map((k) => polar(0.62, a + 0.52 + k * 0.26)), 0.075));
+}
+writeTga("brand.tga", (r, y, x) => brand.some((part) => part(x, y)), 128);
+
 // Shared with make_cast_textures.js.
 module.exports = { polygon, stroke, writeTga, flame, rock, drop, bolt, gusts, flake, head, eye, nose,
   stormshield };

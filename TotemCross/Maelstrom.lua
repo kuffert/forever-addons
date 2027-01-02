@@ -438,9 +438,12 @@ local function fillLayer(k, kind, art, bar, fill, level)
     for i, a in ipairs(p.art) do
         if a.where == kind then art(a.file, a.color, m.art[i], a.alpha, a.sublevel) end
     end
-    if kind ~= "wire" then return end
-    -- Lines cannot be masked, so theirs is a window that clips instead. A
-    -- failure here must not cost the rest of the layer.
+    if kind == "wire" then maelstrom.clipped(bar, fill, level, m.links, p.links, "lightning " .. k) end
+end
+
+-- Lines cannot be masked, so theirs is a window that clips instead. A failure
+-- here must not cost the rest of the layer.
+function maelstrom.clipped(bar, fill, level, links, described, label)
     local ok, err = pcall(function()
         local clip = CreateFrame("Frame", nil, bar)
         clip:SetClipsChildren(true)
@@ -450,9 +453,9 @@ local function fillLayer(k, kind, art, bar, fill, level)
         local inside = CreateFrame("Frame", nil, clip)
         inside:SetAllPoints(clip)
         inside:SetFrameLevel(math.max(0, level - 1))
-        strokes(inside, m.links, p.links)
+        strokes(inside, links, described)
     end)
-    if not ok then note("lightning " .. k .. " failed: " .. tostring(err)) end
+    if not ok then note(label .. " failed: " .. tostring(err)) end
 end
 
 -- A layer for k shows while you have exactly k stacks. The game feeds the count to
@@ -460,7 +463,7 @@ end
 -- the end of the fill, so it lies over the art at k and nowhere else.
 -- The button is pinned to our own anchor, never to the container: the game sizes
 -- the container round its buttons, which would leave neither with a place.
-local function layer(holder, anchor, k, include, level, kind)
+local function layer(holder, anchor, k, include, level, label, draw)
     local container = CreateFrame("AuraContainer", nil, holder, "CustomAuraContainerTemplate")
     container:SetPoint("CENTER", anchor, "CENTER")
     container:SetSize(1, 1)
@@ -483,13 +486,14 @@ local function layer(holder, anchor, k, include, level, kind)
                     "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE", "NEAREST")
                 mask:SetSize(WINDOW, WINDOW)
                 mask:SetPoint("RIGHT", fill, "RIGHT")
-                fillLayer(k, kind, function(file, color, at, alpha, sublevel)
+                draw(function(file, color, at, alpha, sublevel)
                     local t = bar:CreateTexture(nil, "ARTWORK", nil, sublevel)
                     t:SetTexture(MEDIA .. file)
                     t:SetVertexColor(color[1], color[2], color[3])
                     t:SetAllPoints(at)
                     t:SetAlpha(alpha)
                     t:AddMaskTexture(mask)
+                    return t
                 end, bar, fill, level)
                 -- Never put a script on the bar: the game shows it by the secret
                 -- count, and refuses to if the bar has any script handler.
@@ -497,13 +501,18 @@ local function layer(holder, anchor, k, include, level, kind)
             end)
             if not ok then
                 ns.containerError = tostring(err)
-                note(kind .. " " .. k .. " failed: " .. tostring(err))
+                note(label .. " " .. k .. " failed: " .. tostring(err))
                 if geterrorhandler then geterrorhandler()(err) end
             end
         end,
     })
     container:SetUnit("player")
     container:UpdateAllAuras()
+end
+maelstrom.layer = layer
+
+local function wiring(k, kind)
+    return function(art, bar, fill, level) fillLayer(k, kind, art, bar, fill, level) end
 end
 
 -- Built ahead of time, out of combat, and only once you are known to have the buff.
@@ -537,10 +546,11 @@ function ensureEngine(onStack)
         -- As when resting: the wiring under the circles, the bolt over them.
         local level = cross:GetFrameLevel()
         for k = 1, MAX do
-            layer(k == MAX and breath or holder, anchor, k, include, math.max(0, level - 1), "haze")
-            layer(holder, anchor, k, include, level, "wire")
+            layer(k == MAX and breath or holder, anchor, k, include, math.max(0, level - 1), "haze", wiring(k, "haze"))
+            layer(holder, anchor, k, include, level, "wire", wiring(k, "wire"))
         end
-        layer(holder, anchor, MAX, include, level + 15, "top")
+        layer(holder, anchor, MAX, include, level + 15, "top", wiring(MAX, "top"))
+        if ns.procs then ns.procs.rebuild(include) end
         return holder
     end)
     engine = ok and result or false
@@ -559,6 +569,12 @@ function maelstrom.entered() entered = true end
 function maelstrom.combat(on)
     fighting = on
 end
+
+-- For the proc widget: five stacks, as far as the addon can tell, and whether
+-- the game is hiding the count.
+function maelstrom.full() return count >= MAX end
+function maelstrom.hidden() return hidden end
+maelstrom.MAX, maelstrom.ZAP, maelstrom.zapPoint = MAX, ZAP, zapPoint
 
 -- Showing it -----------------------------------------------------------------------
 
